@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { randomBytes, createHash, webcrypto } from 'node:crypto';
@@ -15,6 +15,7 @@ async function scenario(run) {
 		oldKey = process.env.FALCON_LINK_KEYRING_PASSWORD;
 	const sessions = new Map();
 	let attempts = 0;
+	let health = { version: '0.1.2', protocol: 1 };
 	try {
 		process.env.FALCON_LINK_KEYRING_PASSWORD = 'fixture-only';
 		const token = randomBytes(32).toString('base64url'),
@@ -97,7 +98,7 @@ else process.exit(9);`,
 			}
 			assert.equal(u.origin, 'https://callback.example');
 			assert.equal(options.redirect, 'error');
-			if (u.pathname === '/health') return Response.json({ version: '0.1.0', protocol: 1 });
+			if (u.pathname === '/health') return Response.json(health);
 			if (u.pathname === '/v1/sessions') {
 				assert.equal(options.headers.Authorization, 'Bearer ' + token);
 				const v = JSON.parse(options.body);
@@ -162,7 +163,15 @@ else process.exit(9);`,
 			};
 		}
 		try {
-			await run({ l, owner, deliver, sessions, attempts: () => attempts, dir });
+			await run({
+				l,
+				owner,
+				deliver,
+				sessions,
+				attempts: () => attempts,
+				dir,
+				setHealth: (value) => (health = value)
+			});
 		} finally {
 			l.stop();
 		}
@@ -210,7 +219,7 @@ test('hosted Google, Microsoft and Dropbox complete automatically in exact local
 			for (let i = 0; i < 50 && l.registry.get(login.account_id).state !== 'connected'; i++)
 				await new Promise((r) => setTimeout(r, 100));
 			const done = l.login(login.id, 'fred');
-			assert.equal(done.state, 'connected');
+			assert.equal(done.state, 'connected', provider + ': ' + done.message);
 			assert.equal(l.registry.get(login.account_id).state, 'connected');
 			assert.equal(l.registry.get(login.account_id).provider_id, provider + '-subject');
 			assert.equal((await l.poll(login.id, 'fred')).state, 'connected');
@@ -235,7 +244,7 @@ test('cancelled and denied hosted sign-ins cannot become connected', () =>
 		assert.equal(attempts(), 0);
 	}));
 test('starting a Google sign-in again gets a fresh OAuth state, and a callback problem is reported as one', () =>
-	scenario(async ({ l, owner, dir }) => {
+	scenario(async ({ l, owner, setHealth }) => {
 		const input = {
 			provider: 'google',
 			owner,
@@ -259,31 +268,51 @@ test('starting a Google sign-in again gets a fresh OAuth state, and a callback p
 		l.cancel(again.id, 'fred');
 		// A return-service failure after gog produced its address is named as such, not as a
 		// permission mismatch.
-		const provision = JSON.parse(await readFile(path.join(dir, 'provision.json'), 'utf8'));
-		provision.callback.version = '9.0.0';
-		await writeFile(path.join(dir, 'provision.json'), JSON.stringify(provision));
+		setHealth({ version: '0.1.0', protocol: 2 });
 		const broken = await l.start({ ...input, account_id: first.account_id }, 'fred');
 		assert.equal(broken.state, 'failed');
 		assert.equal(
 			l.registry.get(first.account_id).connection_error.code,
-			'callback_version_mismatch'
+			'callback_protocol_mismatch'
 		);
 		assert.match(broken.message, /sign-in return service/);
 	}));
-test('a callback version mismatch fails before enrolling a session', () =>
-	scenario(async ({ dir }) => {
-		await assert.rejects(
-			() =>
-				CallbackHandoff.create(
-					{
-						url: 'https://callback.example',
-						office: 'bravo',
-						token_file: path.join(dir, 'callback-token'),
-						version: '9.0.0'
-					},
-					'google',
-					'state-01234567890123456789'
-				),
-			/does not match the release/
-		);
+test('callback checks protocol and provider before enrollment, independent of the legacy pin', () =>
+	scenario(async ({ dir, setHealth, sessions }) => {
+		const config = {
+			url: 'https://callback.example',
+			office: 'bravo',
+			token_file: path.join(dir, 'callback-token'),
+			version: '0.1.2'
+		};
+		let state = 0;
+		const create = (provider, settings = config) =>
+			CallbackHandoff.create(settings, provider, 'state-01234567890123456789-' + ++state);
+		for (const [body, provider, error] of [
+			[{ version: '0.1.2', protocol: 1 }, 'google-health', /does not support google-health/],
+			[{ version: '0.1.2', protocol: 2, providers: ['google'] }, 'google', /compatible protocol/],
+			[{ version: '0.1.4', protocol: 1 }, 'google', /did not report supported providers/],
+			[
+				{ version: '0.1.3', protocol: 1, providers: null },
+				'google',
+				/did not report supported providers/
+			],
+			[
+				{ version: '0.1.3', protocol: 1, providers: ['google'] },
+				'google-health',
+				/does not support google-health/
+			]
+		]) {
+			setHealth(body);
+			await assert.rejects(create(provider), error);
+			assert.equal(sessions.size, 0);
+		}
+		setHealth({ version: '0.1.2', protocol: 1 });
+		await create('dropbox');
+		setHealth({ version: '0.1.3', protocol: 1 });
+		await create('google-health');
+		setHealth({ version: '0.2.0', protocol: 1, providers: ['google-health'] });
+		const { version, ...unpinned } = config;
+		await create('google-health', unpinned);
+		assert.equal(sessions.size, 3);
 	}));

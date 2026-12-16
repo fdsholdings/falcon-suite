@@ -8,7 +8,7 @@ export type CallbackConfig = {
 	url: string;
 	office: string;
 	token_file: string;
-	version: string;
+	version?: string; // Legacy provisioning field; compatibility is negotiated at sign-in.
 };
 export function callbackConfig(dir: string): CallbackConfig | undefined {
 	const config = provision(dir).callback;
@@ -22,7 +22,6 @@ export function callbackConfig(dir: string): CallbackConfig | undefined {
 		url.search ||
 		url.hash ||
 		!/^[A-Za-z0-9_.:-]{1,128}$/.test(config.office) ||
-		!/^\d+\.\d+\.\d+$/.test(config.version) ||
 		!config.token_file.startsWith('/')
 	)
 		throw new Error('Callback service setup is invalid.');
@@ -84,6 +83,40 @@ async function request(
 		throw new PublicError('callback_invalid', 'The sign-in return service gave an invalid answer.');
 	return { status: response.status, data: JSON.parse(text) };
 }
+// Published protocol-1 Workers before capability advertisement. Unknown versions
+// must advertise their providers; do not guess from release ordering.
+const legacyProviders = new Map([
+	['0.1.0', ['google', 'microsoft']],
+	['0.1.1', ['google', 'microsoft']],
+	['0.1.2', ['google', 'microsoft', 'dropbox']],
+	['0.1.3', ['google', 'microsoft', 'dropbox', 'google-health']]
+]);
+async function checkCompatibility(health: Response, provider: Provider) {
+	const info = (await health.json().catch(() => null)) as {
+		version?: unknown;
+		protocol?: unknown;
+		providers?: unknown;
+	} | null;
+	if (!health.ok || info?.protocol !== 1)
+		throw new PublicError(
+			'callback_protocol_mismatch',
+			'The sign-in return service did not report a compatible protocol. Ask your administrator to check the service and Falcon Link versions.'
+		);
+	const providers =
+		info.providers === undefined && typeof info.version === 'string'
+			? legacyProviders.get(info.version)
+			: info.providers;
+	if (!Array.isArray(providers) || !providers.every((value) => typeof value === 'string'))
+		throw new PublicError(
+			'callback_capabilities_unknown',
+			'The sign-in return service did not report supported providers. Ask your administrator to upgrade the callback Worker.'
+		);
+	if (!providers.includes(provider))
+		throw new PublicError(
+			'callback_provider_unsupported',
+			`The sign-in return service does not support ${provider}. Ask your administrator to deploy a callback Worker that supports this provider.`
+		);
+}
 export class CallbackHandoff {
 	private constructor(
 		readonly config: CallbackConfig,
@@ -98,15 +131,7 @@ export class CallbackHandoff {
 			redirect: 'error',
 			signal: AbortSignal.timeout(15000)
 		});
-		const info = (await health.json().catch(() => ({}))) as {
-			version?: string;
-			protocol?: number;
-		};
-		if (!health.ok || info.version !== config.version || info.protocol !== 1)
-			throw new PublicError(
-				'callback_version_mismatch',
-				'The sign-in return service does not match the release this Office is set up for. Contact your administrator.'
-			);
+		await checkCompatibility(health, provider);
 		let token = '';
 		try {
 			token = readFileSync(config.token_file, 'utf8').trim();

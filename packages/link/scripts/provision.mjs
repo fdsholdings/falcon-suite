@@ -73,13 +73,14 @@ try {
 			u.search ||
 			u.hash ||
 			!/^[A-Za-z0-9_.:-]{1,128}$/.test(c.office) ||
-			!/^\d+\.\d+\.\d+$/.test(c.version) ||
+			(c.version !== undefined &&
+				(typeof c.version !== 'string' || !/^\d+\.\d+\.\d+$/.test(c.version))) ||
 			!path.isAbsolute(c.token_file) ||
 			(statSync(c.token_file).mode & 0o077) !== 0 ||
 			!/^[A-Za-z0-9_-]{43,128}$/.test(readFileSync(c.token_file, 'utf8').trim())
 		)
 			throw new Error(
-				'Callback configuration must identify an HTTPS service, pinned version, Office and private token file.'
+				'Callback configuration must identify an HTTPS service, Office and private token file.'
 			);
 	}
 	// Native Gateway config supplies each CLI's keyring password to Link and normal agent exec.
