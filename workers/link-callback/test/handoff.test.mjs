@@ -70,7 +70,12 @@ async function decrypt(s, envelope) {
 test('health identifies the versioned public protocol', async () => {
 	const r = await call('/health');
 	assert.equal(r.headers.get('Cache-Control'), 'no-store');
-	assert.deepEqual(await r.json(), { name: 'Link Callback Worker', version: '0.1.3', protocol: 1 });
+	assert.deepEqual(await r.json(), {
+		name: 'Link Callback Worker',
+		version: '0.1.4',
+		protocol: 1,
+		providers: ['google', 'microsoft', 'dropbox', 'google-health']
+	});
 });
 test('unregistered Offices cannot create handoffs, including prototype property names', async () => {
 	for (const office of ['alpha', 'toString', '__proto__'])

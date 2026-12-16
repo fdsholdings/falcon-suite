@@ -97,16 +97,30 @@ Use Link's operator-only `scripts/provision.mjs` to merge:
 	"callback": {
 		"url": "https://<your-callback-hostname>",
 		"office": "<permanent-office-id>",
-		"token_file": "/private/link-callback-token",
-		"version": "0.1.3"
+		"token_file": "/private/link-callback-token"
 	}
 }
 ```
 
 Files must be private (0600), and the usual `FALCON_LINK_KEYRING_PASSWORD` remains
-required. Link refuses a Worker version/protocol mismatch. With no `callback`
+required. Link requires protocol 1 and support for the selected provider. Worker release versions identify artifacts. Older Worker releases 0.1.0 through 0.1.3 are recognized with their original provider sets; newer Workers must advertise providers in `/health`. With no `callback`
 configuration, Google manual and Microsoft device-code login remain available.
 No grant-verification feature is implied by callback delivery.
+
+## Rollout from exact version matching
+
+1. Inventory every Office using the shared hostname. Keep the current Worker deployed and
+   preserve existing `callback.version` values while any exact-match client uses them.
+2. Upgrade Falcon Link on those Offices first. The new client accepts their existing
+   provisioning files and the current protocol-1 Worker. Verify an existing provider sign-in.
+3. Once all clients on that hostname are upgraded, deploy the advertising Worker.
+   If any exact-match clients must remain, keep their Worker unchanged and use a separate
+   hostname for the upgraded group (with its matching OAuth redirect registrations).
+4. Check `/health` for protocol 1 and the expected providers, then verify an existing
+   provider and Google Health end to end. For rollback, restore the previous Worker;
+   upgraded clients accept its original provider set. Older clients can only be
+   restored when their pinned release is served again. After migration, omit
+   `callback.version` from new provisions; existing files need no edit.
 
 ## Checks
 

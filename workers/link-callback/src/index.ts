@@ -2,7 +2,7 @@ import { DurableObject } from 'cloudflare:workers';
 import { callbackPage } from './page.js';
 
 // Kept in step with package.json; /health and deployment metadata identify the artifact.
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const TTL = 10 * 60 * 1000;
 const headers = {
 	'Cache-Control': 'no-store',
@@ -154,7 +154,12 @@ export default {
 		const url = new URL(request.url);
 		try {
 			if (request.method === 'GET' && url.pathname === '/health')
-				return reply({ name: 'Link Callback Worker', version: VERSION, protocol: 1 });
+				return reply({
+					name: 'Link Callback Worker',
+					version: VERSION,
+					protocol: 1,
+					providers: PROVIDERS
+				});
 			if (request.method === 'POST' && url.pathname === '/v1/sessions') {
 				// Private per-Office tokens; disabling one Office does not affect the fleet.
 				const office = request.headers.get('X-Link-Office') ?? '';
