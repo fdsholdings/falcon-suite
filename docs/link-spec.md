@@ -286,3 +286,9 @@ Parent: [Google and Microsoft onboarding #7](https://github.com/fdsouvenir/falco
 The preview extends the initial read-only foundation. See `docs/link-qualification.md` for
 qualified contracts and unverified hosted acceptance. Follow-up issues stay open until their
 own acceptance criteria are met. No production installation is used as a test target.
+
+### 2026-12-17: Google Messages (1.5.0-preview.1)
+
+The gmcli provider starts JSON browser auth on a private Unix socket. The initiating profile receives JPEG frames and sends restricted input through a session action. The browser runs on the Office; sign-in keystrokes pass through the Gateway. No cookie paste, generic CDP endpoint or agent viewer tool. After the emoji challenge, verify the staged session with doctor and match the prior account before replacing session.json. Preserve the SQLite archive across reconnects. Link manages sync --follow using the existing supervisor. Agent invocation requests --read-only; gmcli permits overriding it.
+
+Qualify here with real Google sign-in, emoji confirmation, SMS/RCS arrival, a restart, and phone disconnection. Confirm existing connections remain intact before promotion.

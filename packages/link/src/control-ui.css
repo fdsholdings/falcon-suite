@@ -914,3 +914,13 @@
 .fl-btn-danger:hover:not(:disabled) {
 	background: color-mix(in srgb, var(--danger) 85%, black);
 }
+
+.fl-pair-window {
+	display: block;
+	width: 100%;
+	cursor: pointer;
+	border-radius: 8px;
+}
+.fl-pair-window:focus {
+	outline: 2px solid currentColor;
+}

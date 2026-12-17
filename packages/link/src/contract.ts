@@ -34,7 +34,7 @@ export const contract = defineFeatureContract({
 		accounts: {
 			kind: 'query',
 			description:
-				'Read account identity, human/agent owner, purpose, connection state and selected, recorded or granted scopes. With account_id, returns the CLI arguments and storage environment for that account (for hubspot, dropbox, link-cli and wacli also a command_prefix that selects the account, for wacli in read-only mode; gtm needs none); the CLIs are on the normal PATH and the keyring password variables are already present in the command environment.',
+				'Read account identity, human/agent owner, purpose, connection state and selected, recorded or granted scopes. With account_id, returns the CLI arguments and storage environment for that account (for hubspot, dropbox, link-cli, gmcli and wacli also a command_prefix that selects the account, for wacli in read-only mode; gtm needs none); the CLIs are on the normal PATH and the keyring password variables are already present in the command environment.',
 			input: obj({ account_id: Type.Optional(Type.String({ maxLength: 64 })) }),
 			output: Type.Unknown(),
 			tool: { name: 'falcon_link_accounts', label: 'Read account facts' }
@@ -67,6 +67,22 @@ export const contract = defineFeatureContract({
 			kind: 'query',
 			description: 'Read this signed-in person’s pending login.',
 			input: obj({ id: Type.String({ maxLength: 64 }) }),
+			output: Type.Unknown()
+		},
+		pair_browser: {
+			kind: 'action',
+			description: 'Interact with the private Google Messages sign-in window for this login.',
+			input: obj({
+				id: Type.String({ maxLength: 64 }),
+				action: obj({
+					kind: Type.String({ maxLength: 8 }),
+					text: Type.Optional(Type.String({ maxLength: 512 })),
+					key: Type.Optional(Type.String({ maxLength: 16 })),
+					x: Type.Optional(Type.Number()),
+					y: Type.Optional(Type.Number()),
+					dy: Type.Optional(Type.Number())
+				})
+			}),
 			output: Type.Unknown()
 		},
 		finish: {

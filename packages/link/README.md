@@ -513,3 +513,9 @@ npm run format:check
 
 The page requires OpenClaw's Custom plugin UI lab. Validation uses repository-local build
 state, never an installed plugin. See `docs/link-spec.md` and `docs/link-qualification.md`.
+
+### Google Messages (preview)
+
+Under Messaging, install gmcli 1.3.1 or newer and select **Pair Google Messages**. Use a desktop browser. Click inside the Office browser to type or paste, then match the emoji on your Android phone. The Office needs Chrome or Chromium and Xvfb. Google may require additional verification.
+
+Each pairing has a separate GMCLI_STORE. Link supervises sync, and Check reads cached doctor evidence. A running process alone cannot confirm phone connectivity. The agent command prefix requests read-only mode; shell users can override it. Removing deletes the local archive and session. Unpair the device on the phone separately.

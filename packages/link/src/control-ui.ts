@@ -1,3 +1,4 @@
+import { pairWindow } from './pair-window.js';
 import { defineControlUiPlugin, type ControlUiViewContext } from 'openclaw/plugin-sdk/control-ui';
 import { createFeatureClient } from 'openclaw/plugin-sdk/feature-contract';
 import { contract } from './contract.js';
@@ -164,6 +165,7 @@ type Login = {
 	url: string | null;
 	code: string | null;
 	qr?: string | null;
+	browser?: boolean;
 	expires_at: string;
 	hosted?: boolean;
 	paste?: { label: string; kind: 'url' | 'text' };
@@ -756,6 +758,14 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		const warning = login.state === 'verifying' ? null : pasteWarning(login.provider);
 		if (warning) panel.append(warning);
 		if (login.url) panel.append(signInLink(login.provider, login.url));
+		if (login.browser)
+			panel.append(
+				pairWindow(
+					(action) =>
+						client.invoke('pair_browser', { id: login.id, action }) as Promise<{ image: string }>,
+					() => !disposed && activeLogin?.id === login.id && !!activeLogin?.browser
+				)
+			);
 		if (login.qr) {
 			// The provider's current QR code, drawn here; a new one replaces it on the next poll.
 			const qr = el('img', undefined, 'fl-qr');

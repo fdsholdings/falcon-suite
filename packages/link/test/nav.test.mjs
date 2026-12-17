@@ -64,7 +64,7 @@ test('the Integrations nav lists integrations under their group, in group order'
 				heading: 'Productivity',
 				integrations: ['Google', 'Microsoft']
 			},
-			{ name: 'Messaging', heading: 'Messaging', integrations: ['WhatsApp'] },
+			{ name: 'Messaging', heading: 'Messaging', integrations: ['WhatsApp', 'Google Messages'] },
 			{ name: 'CRM & Sales', heading: 'CRM & Sales', integrations: ['HubSpot', 'ZoomInfo'] },
 			{ name: 'Payments', heading: 'Payments', integrations: ['Stripe Link'] },
 			{ name: 'Files', heading: 'Files', integrations: ['Dropbox'] },
