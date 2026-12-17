@@ -293,8 +293,11 @@ the hosted callback; without both the page says sign-in isn't set up.
   lets the person withhold any of the health scopes; the card lists what Google granted, in
   Google's words.
 - **Sign-in.** Link builds Google's authorization address itself (`access_type=offline`,
-  `prompt=consent`, PKCE) with the redirect `https://<callback>/oauth2/callback/google-health`
-  (Worker 0.1.3), exchanges the returned code at Google, and reads the account (`sub`, email)
+  `prompt=consent`, PKCE). The default redirect is `https://<callback>/oauth2/callback/google-health`.
+  If the web client JSON lists the exact hosted Google redirect (`/oauth2/callback/google`)
+  in `web.redirect_uris` and omits the Health redirect, Link uses the Google route for the
+  handoff and code exchange. Only the two fixed paths on the configured Worker are eligible.
+  Keep the downloaded JSON current with Google’s registrations. Link reads the account (`sub`, email)
   from Google's OpenID userinfo. A reconnect must be the same Google account.
 - **Storage.** Each account has its own ghcli store, `accounts/<id>/ghcli/` (0700), passed as
   `--store`: Link writes `token.json` there (golang.org/x/oauth2 token JSON, 0600), and ghcli
@@ -431,7 +434,7 @@ Restart the Gateway afterwards.
 An operator can deploy the self-hostable
 [Link Callback Worker](../../workers/link-callback/README.md) (version 0.1.3, protocol 1) and
 set `callback` in provisioning; Link checks the Worker protocol and provider support at sign-in. See the [Worker rollout guide](https://github.com/fdsouvenir/falcon-suite/tree/main/workers/link-callback#rollout-from-exact-version-matching). Dropbox
-callbacks need Worker 0.1.2 or later, Google Health callbacks 0.1.3. Hosted sign-in is used first when it is configured. Microsoft authorization uses the `common`
+callbacks need Worker 0.1.2 or later, dedicated Google Health callbacks 0.1.3. Hosted sign-in is used first when it is configured. Microsoft authorization uses the `common`
 authority unless `microsoft_tenant` is provisioned. Each Office keeps its CLI account
 stores, tokens and refreshes; the Worker only relays short-lived, encrypted authorization
 codes.

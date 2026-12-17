@@ -37,13 +37,14 @@ type Token = {
 };
 
 // The Office's Google web client, provisioned for the sign-in return service.
-function webClient(dir: string): Client | null {
+function webClient(dir: string): (Client & { redirects: unknown[] }) | null {
 	const p = provision(dir);
 	if (!p.callback) return null;
 	try {
 		const web = JSON.parse(readFileSync(p.google_credentials_file ?? '', 'utf8'))?.web;
 		const { client_id: id, client_secret: secret } = web ?? {};
-		if (typeof id === 'string' && id && typeof secret === 'string' && secret) return { id, secret };
+		if (typeof id === 'string' && id && typeof secret === 'string' && secret)
+			return { id, secret, redirects: Array.isArray(web.redirect_uris) ? web.redirect_uris : [] };
 	} catch {}
 	return null;
 }
@@ -144,12 +145,19 @@ async function begin(host: Host, l: Login) {
 	const c = configured(host.dir);
 	const callback = callbackConfig(host.dir);
 	if (!callback) throw new PublicError('google_health_setup', SETUP);
+	// Only use the two fixed paths on our trusted Worker. A Google-only web client
+	// can share its registered route; the login, PKCE verifier and account stay Health-specific.
+	const route =
+		c.redirects.includes(callbackURI(callback, 'google')) &&
+		!c.redirects.includes(callbackURI(callback, ID))
+			? 'google'
+			: ID;
 	const state = randomBytes(32).toString('base64url');
 	l.verifier = randomBytes(48).toString('base64url');
 	const url = new URL(AUTHORIZE);
 	url.search = new URLSearchParams({
 		client_id: c.id,
-		redirect_uri: callbackURI(callback, ID),
+		redirect_uri: callbackURI(callback, route),
 		response_type: 'code',
 		scope: SCOPES.join(' '),
 		access_type: 'offline',
@@ -158,7 +166,7 @@ async function begin(host: Host, l: Login) {
 		code_challenge: createHash('sha256').update(l.verifier).digest('base64url'),
 		code_challenge_method: 'S256'
 	}).toString();
-	l.callback = await CallbackHandoff.create(callback, ID, state);
+	l.callback = await CallbackHandoff.create(callback, route, state);
 	if (l.state !== 'starting') {
 		await l.callback.cancel();
 		return;
@@ -214,7 +222,7 @@ const googleHealth: ProviderModule = {
 		const t = await token(c, {
 			grant_type: 'authorization_code',
 			code,
-			redirect_uri: callbackURI(l.callback!.config, ID),
+			redirect_uri: callbackURI(l.callback!.config, l.callback!.provider),
 			code_verifier: l.verifier!
 		});
 		if (!t.refresh_token) throw failed();

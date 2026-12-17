@@ -50,7 +50,7 @@ const scopeString = (withheld) =>
 		...HEALTH.filter((s) => !withheld.some((w) => s.includes(`.${w}.`)))
 	].join(' ');
 
-async function scenario(run, { callback = true } = {}) {
+async function scenario(run, { callback = true, redirects } = {}) {
 	const dir = await mkdtemp(path.join(tmpdir(), 'link-ghcli-'));
 	const oldFetch = globalThis.fetch,
 		oldPath = process.env.PATH;
@@ -70,7 +70,9 @@ async function scenario(run, { callback = true } = {}) {
 		const credentials = path.join(dir, 'google.json');
 		await writeFile(
 			credentials,
-			JSON.stringify({ web: { client_id: 'web-client', client_secret: 'web-secret' } }),
+			JSON.stringify({
+				web: { client_id: 'web-client', client_secret: 'web-secret', redirect_uris: redirects }
+			}),
 			{ mode: 0o600 }
 		);
 		const link = path.join(dir, 'link');
@@ -184,7 +186,7 @@ async function scenario(run, { callback = true } = {}) {
 		});
 		const home = (id) => path.join(link, 'accounts', id);
 		try {
-			await run({ l, deliver, input, home, requests, refreshes, link });
+			await run({ l, deliver, input, home, requests, refreshes, link, sessions });
 		} finally {
 			l.stop();
 		}
@@ -318,3 +320,33 @@ test('Google Health needs the return service', () =>
 		},
 		{ callback: false }
 	));
+
+for (const [name, redirects, route] of [
+	['shared', ['google'], 'google'],
+	['both', ['google', 'google-health'], 'google-health'],
+	['untrusted origin', ['https://other.example/oauth2/callback/google'], 'google-health']
+]) {
+	test('Health redirect selection: ' + name, () =>
+		scenario(
+			async ({ l, input, deliver, sessions, requests }) => {
+				const login = await l.start(input(), 'fred');
+				const q = new URL(login.url).searchParams;
+				assert.equal(q.get('redirect_uri'), 'https://callback.example/oauth2/callback/' + route);
+				assert.equal(sessions.get(sha(q.get('state'))).provider, route);
+				assert.equal((await deliver(login, 'fred-code')).state, 'connected');
+				const exchange = requests.find((p) => p.grant_type === 'authorization_code');
+				assert.equal(exchange.redirect_uri, q.get('redirect_uri'));
+				assert.equal(
+					createHash('sha256').update(exchange.code_verifier).digest('base64url'),
+					q.get('code_challenge')
+				);
+				assert.equal(l.accounts()[0].provider, 'google-health');
+			},
+			{
+				redirects: redirects.map((r) =>
+					r.startsWith('https:') ? r : 'https://callback.example/oauth2/callback/' + r
+				)
+			}
+		)
+	);
+}
