@@ -29,6 +29,8 @@ export type Account = {
 	// Whether the account's follow process is running (see ProviderModule.follow). Reported in
 	// the account list, never saved.
 	sync?: 'running' | 'stopped';
+	archive_health?: string;
+	last_sync_activity?: string;
 };
 // One permission row per service. Levels are a single choice (Off is implicit); an addon
 // is an independent choice in the same row (Microsoft sends email separately). An addon with

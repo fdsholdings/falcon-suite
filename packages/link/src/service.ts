@@ -1,3 +1,4 @@
+import { view, type Action } from './providers/gmcli/viewer.js';
 import { spawn, type ChildProcess } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { rmSync, statSync } from 'node:fs';
@@ -244,6 +245,7 @@ export class LinkService implements Host {
 	}
 	private publicLogin(l: Login) {
 		const {
+			viewer: _viewer,
 			child: _c,
 			args: _a,
 			actor: _actor,
@@ -256,7 +258,24 @@ export class LinkService implements Host {
 			...result
 		} = l;
 		// Gateway feature output must be plain JSON; cleared fields are undefined.
-		return JSON.parse(JSON.stringify(result));
+		return JSON.parse(
+			JSON.stringify(
+				l.viewer && l.state === 'awaiting_consent' ? { ...result, browser: true } : result
+			)
+		);
+	}
+	async pairBrowser(id: string, actor: string, action: Action) {
+		this.login(id, actor);
+		const l = this.logins.get(id)!;
+		const current = l.viewer;
+		if (l.provider !== 'gmcli' || l.state !== 'awaiting_consent' || !current)
+			throw Error('Browser closed.');
+		try {
+			const result = await view(current, action);
+			this.login(id, actor);
+			if (l.viewer === current && l.state === 'awaiting_consent') return result;
+		} catch {}
+		throw Error('Sign-in browser unavailable.');
 	}
 	private active(id: string) {
 		return [...this.logins.values()].some((l) => l.account_id === id && ACTIVE.includes(l.state));

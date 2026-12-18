@@ -91,6 +91,7 @@ export type SignInMethod =
 	| 'device_code'
 	| 'api_key'
 	// The person scans a QR code that Link shows (it changes while the sign-in waits).
+	| 'browser_viewer'
 	| 'qr_code';
 export type Login = {
 	provider: string;
@@ -116,6 +117,7 @@ export type Login = {
 	// Set when a sign-in takes more than one provider consent.
 	step?: { number: number; total: number };
 	// Private to the server.
+	viewer?: { socket: string; target: string };
 	email: string;
 	prepared?: unknown;
 	child?: ChildProcess;

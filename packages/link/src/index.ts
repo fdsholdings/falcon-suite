@@ -90,6 +90,9 @@ export default defineFeaturePlugin({
 			login(input, context) {
 				return ready().poll(input.id, person(context));
 			},
+			pair_browser(input, context) {
+				return ready().pairBrowser(input.id, person(context), input.action);
+			},
 			finish(input, context) {
 				return ready().finish(input.id, input.redirect, person(context));
 			},
