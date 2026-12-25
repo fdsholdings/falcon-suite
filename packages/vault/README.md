@@ -101,5 +101,5 @@ credential here does not revoke it; rotate it at the provider if it was exposed.
 
 ## Source
 
-[github.com/fdsouvenir/falcon-suite](https://github.com/fdsouvenir/falcon-suite) — licensed
+[github.com/fdsholdings/fredbot-suite](https://github.com/fdsholdings/fredbot-suite) — licensed
 CC BY-NC 4.0.

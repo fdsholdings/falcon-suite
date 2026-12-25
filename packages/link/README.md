@@ -433,7 +433,7 @@ Restart the Gateway afterwards.
 
 An operator can deploy the self-hostable
 [Link Callback Worker](../../workers/link-callback/README.md) (version 0.1.3, protocol 1) and
-set `callback` in provisioning; Link checks the Worker protocol and provider support at sign-in. See the [Worker rollout guide](https://github.com/fdsouvenir/falcon-suite/tree/main/workers/link-callback#rollout-from-exact-version-matching). Dropbox
+set `callback` in provisioning; Link checks the Worker protocol and provider support at sign-in. See the [Worker rollout guide](https://github.com/fdsholdings/fredbot-suite/tree/main/workers/link-callback#rollout-from-exact-version-matching). Dropbox
 callbacks need Worker 0.1.2 or later, dedicated Google Health callbacks 0.1.3. Hosted sign-in is used first when it is configured. Microsoft authorization uses the `common`
 authority unless `microsoft_tenant` is provisioned. Each Office keeps its CLI account
 stores, tokens and refreshes; the Worker only relays short-lived, encrypted authorization

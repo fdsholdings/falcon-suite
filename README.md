@@ -1,4 +1,4 @@
-# Falcon Suite
+# Fredbot Suite
 
 A set of separately installable OpenClaw plugins. Each package in `packages/` is its own plugin,
 installed and configured on its own.
@@ -16,6 +16,10 @@ installed and configured on its own.
 
 ## Packages
 
+The package names and runtime identities below are the existing compatibility names.
+Component display-name changes are tracked in #57–60; package/plugin/tool aliases and
+migration are tracked in #61. This suite-only change does not rename runtime identities.
+
 - `packages/work` — **Falcon Work** (`@fdsouvenir/falcon-work`, plugin id `falcon-work`).
 - `packages/vault` — **Falcon Vault** (`@fdsouvenir/falcon-vault`, plugin id `falcon-vault`).
 - `packages/link` — **Falcon Link** (`@fdsouvenir/falcon-link`, plugin id `falcon-link`);
@@ -23,8 +27,9 @@ installed and configured on its own.
 
 ## Suite branding
 
-Every suite module uses **Falcon [module name]** in the Control UI sidebar and
-**Falcon [module name] v[version]** as its page heading. This applies to current and future
+The target product names are **Fredbot Tools**, **Fredbot Work**, **Fredbot Vault**, and
+**Fredbot Config**. Each module uses its product name in the Control UI sidebar and
+**[product name] v[version]** as its page heading. This applies to current and future
 modules, in both preview and production channels. Sidebar labels do not include a version.
 
 The heading uses that module's own release version, supplied by release staging rather than
@@ -50,7 +55,8 @@ Native plugin UI needs **Settings → Labs → Custom plugin UI**
 
 ## Release
 
-Each package is one ClawHub listing with one identity (`falcon-<module>`, **Falcon <Module>**,
+Until the component and compatibility work in #57–61 ships, each package remains one
+ClawHub listing with its existing identity (`falcon-<module>`, **Falcon <Module>**,
 `@fdsouvenir/falcon-<module>`). The release channel is a ClawHub tag on that listing:
 
 ```sh
@@ -78,3 +84,7 @@ Until 2026-11-16 previews were separate listings with their own plugin ids
 `pluginId: falcon-vault-preview` must name `falcon-vault`. Reinstall cleanly: uninstall the
 `-preview` plugin, install `...@preview`, then redo its settings (for Link, run
 `scripts/provision.mjs` for `falcon-link` and sign in again). Test Offices only; nothing migrates.
+
+## Rebrand rollout
+
+See [the suite rebrand scope and remaining references](docs/suite-rebrand.md).

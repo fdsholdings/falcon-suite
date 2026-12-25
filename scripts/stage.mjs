@@ -105,7 +105,7 @@ const args = [
 	'--version',
 	version,
 	'--source-repo',
-	'fdsouvenir/falcon-suite',
+	'fdsholdings/fredbot-suite',
 	'--source-commit',
 	commit,
 	'--source-path',

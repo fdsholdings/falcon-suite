@@ -65,7 +65,7 @@ supported protected storage, isolated within the Office/runtime boundary.
 
 ## Approved UI and account identity refinements (2026-10-24)
 
-Use the existing Falcon Suite design system and OpenClaw's native page, host theme, UI
+Use the existing Fredbot Suite design system and OpenClaw's native page, host theme, UI
 extension points and chain-link navigation icon. Desktop uses an integration sidebar.
 Mobile starts with an integration list, then slides into setup/status details with a back action.
 
@@ -270,18 +270,18 @@ purpose is reading) and: yes — Link keeps `wacli sync --follow` running per co
 
 ## Delivery tracking
 
-Parent: [Google and Microsoft onboarding #7](https://github.com/fdsouvenir/falcon-suite/issues/7).
+Parent: [Google and Microsoft onboarding #7](https://github.com/fdsholdings/fredbot-suite/issues/7).
 
-| Issue                                                       | Deliverable                                       | Depends on    |
-| ----------------------------------------------------------- | ------------------------------------------------- | ------------- |
-| [#8](https://github.com/fdsouvenir/falcon-suite/issues/8)   | Standalone package, native page, read-only status | —             |
-| [#9](https://github.com/fdsouvenir/falcon-suite/issues/9)   | Qualify both CLI contracts and remote login       | #8            |
-| [#10](https://github.com/fdsouvenir/falcon-suite/issues/10) | Operator provisioning and readiness               | #9            |
-| [#11](https://github.com/fdsouvenir/falcon-suite/issues/11) | Google multi-account consent and permissions      | #9, #10       |
-| [#12](https://github.com/fdsouvenir/falcon-suite/issues/12) | Microsoft multi-account consent and permissions   | #9, #10       |
-| [#13](https://github.com/fdsouvenir/falcon-suite/issues/13) | Qualified install and recoverable updates         | #9            |
-| [#14](https://github.com/fdsouvenir/falcon-suite/issues/14) | Hosted Office and package acceptance              | #11, #12, #13 |
-| [#23](https://github.com/fdsouvenir/falcon-suite/issues/23) | HubSpot integration and official skills           | —             |
+| Issue                                                         | Deliverable                                       | Depends on    |
+| ------------------------------------------------------------- | ------------------------------------------------- | ------------- |
+| [#8](https://github.com/fdsholdings/fredbot-suite/issues/8)   | Standalone package, native page, read-only status | —             |
+| [#9](https://github.com/fdsholdings/fredbot-suite/issues/9)   | Qualify both CLI contracts and remote login       | #8            |
+| [#10](https://github.com/fdsholdings/fredbot-suite/issues/10) | Operator provisioning and readiness               | #9            |
+| [#11](https://github.com/fdsholdings/fredbot-suite/issues/11) | Google multi-account consent and permissions      | #9, #10       |
+| [#12](https://github.com/fdsholdings/fredbot-suite/issues/12) | Microsoft multi-account consent and permissions   | #9, #10       |
+| [#13](https://github.com/fdsholdings/fredbot-suite/issues/13) | Qualified install and recoverable updates         | #9            |
+| [#14](https://github.com/fdsholdings/fredbot-suite/issues/14) | Hosted Office and package acceptance              | #11, #12, #13 |
+| [#23](https://github.com/fdsholdings/fredbot-suite/issues/23) | HubSpot integration and official skills           | —             |
 
 The preview extends the initial read-only foundation. See `docs/link-qualification.md` for
 qualified contracts and unverified hosted acceptance. Follow-up issues stay open until their

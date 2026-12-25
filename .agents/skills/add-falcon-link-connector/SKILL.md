@@ -1,6 +1,6 @@
 ---
 name: add-falcon-link-connector
-description: Add a new integration (connector) to Falcon Link in the falcon-suite repo — research the provider's official CLI and sign-in model, spec it, build it as a provider module, release a preview, qualify a real sign-in on a test Office, then release stable. Use when Fred asks to add a service (e.g. "add <provider> to Link").
+description: Add a new integration (connector) to Falcon Link in the fredbot-suite repo — research the provider's official CLI and sign-in model, spec it, build it as a provider module, release a preview, qualify a real sign-in on a test Office, then release stable. Use when Fred asks to add a service (e.g. "add <provider> to Link").
 ---
 
 # Add a connector to Falcon Link
