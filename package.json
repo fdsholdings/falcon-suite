@@ -1,6 +1,11 @@
 {
-	"name": "falcon-suite",
+	"name": "fredbot-suite",
 	"private": true,
+	"description": "Fredbot Suite: separately installable OpenClaw plugins.",
+	"repository": {
+		"type": "git",
+		"url": "https://github.com/fdsholdings/fredbot-suite"
+	},
 	"type": "module",
 	"workspaces": [
 		"packages/*",
