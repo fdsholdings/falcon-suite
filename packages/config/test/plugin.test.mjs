@@ -119,7 +119,7 @@ test('MEMORY.md stays out of group and subagent sessions', () => {
 			assert.ok(!groupTurn.systemPrompt.includes('Personal text.'));
 			const subagentTurn = hook({}, { ...base, sessionKey: 'agent:alpha:subagent:abc' });
 			assert.ok(!subagentTurn.systemPrompt.includes('MEMORY text.'));
-			const unknownAudience = hook({}, { ...base, sessionKey: 'agent:alpha:main' });
+			const unknownAudience = hook({}, { ...base, sessionKey: 'agent:alpha:telegram:group:42' });
 			assert.ok(!unknownAudience.systemPrompt.includes('MEMORY text.'));
 		});
 });

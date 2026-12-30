@@ -44,9 +44,15 @@ function workspaceFile(
 }
 
 function memoryEligible(ctx: HookContext): boolean {
-	// OpenClaw mints owner-private only for direct owner chats. Fail closed when
-	// the host did not provide an audience rather than trusting the session key.
-	return ctx.memoryAudience?.kind === 'owner-private';
+	const key = ctx.sessionKey ?? '';
+	if (!key) return false;
+	if (/:(group|channel|room):/.test(key)) return false;
+	if (/:(subagent|subagents|cron|acp|isolated):/.test(key)) return false;
+	const kind = ctx.memoryAudience?.kind;
+	if (kind === 'owner-private' || kind === 'conversation') return true;
+	// CLI and direct sessions may omit memoryAudience; their private session
+	// keys still match OpenClaw's stock workspace-file eligibility.
+	return kind === undefined;
 }
 
 function osLabel(): string {
