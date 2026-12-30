@@ -26,7 +26,7 @@ function loadPlugin(stateDir, pluginConfig = {}, config = {}, runtime = undefine
 						registerSessionAction: (action) => actions.set(action.id, action)
 					}
 				};
-			if (key === 'on') return (name, handler) => hooks.set(name, handler);
+			if (key === 'on') return (name, handler, options) => { const list = hooks.get(name) ?? []; list.push({ handler, options }); hooks.set(name, list); };
 			return () => {};
 		}
 	});
@@ -48,7 +48,7 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
 	const ws = workspace();
 	const { actions, hooks } = loadPlugin(stateDir);
-	const hook = hooks.get('before_prompt_build');
+	const hook = hooks.get('before_prompt_build')[0].handler;
 	assert.equal(typeof hook, 'function');
 
 	const ctxFor = (agentId) => ({
@@ -100,7 +100,7 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 
 	// A restarted plugin keeps the saved switch.
 	const restarted = loadPlugin(stateDir);
-	assert.ok(restarted.hooks.get('before_prompt_build')({}, ctxFor('config-test')).systemPrompt);
+	assert.ok(restarted.hooks.get('before_prompt_build')[0].handler({}, ctxFor('config-test')).systemPrompt);
 
 	await actions.get('set').handler({ payload: { agent_id: 'config-test', enabled: false } });
 	assert.equal(hook({}, ctxFor('config-test')), undefined);
@@ -110,7 +110,7 @@ test('memory switches control private, shared and background turns independently
 	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
 	const ws = workspace();
 	const { hooks, actions } = loadPlugin(stateDir);
-	const hook = hooks.get('before_prompt_build');
+	const hook = hooks.get('before_prompt_build')[0].handler;
 	const base = { agentId: 'alpha', workspaceDir: ws };
 	mkdirSync(join(ws, 'users', 'profile-a'), { recursive: true });
 	writeFileSync(join(ws, 'users', 'profile-a', 'USER.md'), 'Personal text.');
@@ -172,7 +172,7 @@ test('config schema parses maxFileChars and the configured limit reaches renderi
 	writeFileSync(join(ws, 'AGENTS.md'), long);
 	const { actions, hooks } = loadPlugin(stateDir, { maxFileChars: 100 });
 	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
-	const rendered = hooks.get('before_prompt_build')(
+	const rendered = hooks.get('before_prompt_build')[0].handler(
 		{},
 		{
 			agentId: 'alpha',
@@ -200,7 +200,7 @@ test('current-time block uses the configured user timezone', async () => {
 		}
 	);
 	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
-	const rendered = hooks.get('before_prompt_build')(
+	const rendered = hooks.get('before_prompt_build')[0].handler(
 		{},
 		{
 			agentId: 'alpha',
@@ -217,7 +217,7 @@ test('a shared destination wins over a background trigger, and ambiguous main tu
 	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
 	const ws = workspace();
 	const { hooks, actions } = loadPlugin(stateDir);
-	const hook = hooks.get('before_prompt_build');
+	const hook = hooks.get('before_prompt_build')[0].handler;
 	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
 	const base = { agentId: 'alpha', workspaceDir: ws };
 
@@ -268,9 +268,9 @@ test('enable sets per-agent contextInjection never and disable restores the prio
 
 	// Another harness is left to stock OpenClaw in v1.
 	const ctx = { agentId: 'alpha', sessionKey: 'agent:alpha:main', workspaceDir: ws };
-	assert.ok(hooks.get('before_prompt_build')({}, ctx).systemPrompt);
+	assert.ok(hooks.get('before_prompt_build')[0].handler({}, ctx).systemPrompt);
 	assert.equal(
-		hooks.get('before_prompt_build')({}, { ...ctx, agentHarnessId: 'codex' }),
+		hooks.get('before_prompt_build')[0].handler({}, { ...ctx, agentHarnessId: 'codex' }),
 		undefined
 	);
 
@@ -309,4 +309,31 @@ test('disable preserves an operator who removed the override', async () => {
 	delete runtime.entry('alpha').contextInjection;
 	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: false } });
 	assert.equal('contextInjection' in runtime.entry('alpha'), false);
+});
+
+test('authorized hook advertises exact finalized tool names and leaves disabled agents alone', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = workspace();
+	const { hooks, actions } = loadPlugin(stateDir);
+	const authorized = hooks.get('before_prompt_build').find((entry) => entry.options?.requiresToolAuthority);
+	assert.ok(authorized, 'authorized prompt hook is registered');
+	assert.equal(authorized.options.requiresToolAuthority, 'after-prefilter');
+	const ctx = {
+		agentId: 'alpha',
+		sessionKey: 'agent:alpha:main',
+		workspaceDir: ws,
+		toolAuthority: { list: () => ['exec', 'read', 'write'] }
+	};
+	assert.equal(authorized.handler({}, ctx), undefined);
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	const result = authorized.handler({}, ctx);
+	assert.deepEqual(result, {
+		appendContext: [
+			'## Tooling',
+			'Tools available this turn. Call each by its exact name: `exec`, `read`, `write`.',
+			'These are your own callable interfaces; use them directly instead of asking your principal to run them.'
+		].join('\n')
+	});
+	assert.equal(authorized.handler({}, { ...ctx, toolAuthority: { list: () => [] } }), undefined);
+	assert.equal(authorized.handler({}, { ...ctx, agentHarnessId: 'codex' }), undefined);
 });

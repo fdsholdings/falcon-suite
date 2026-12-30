@@ -29,3 +29,29 @@ export function buildToolGuidance(input: BuildToolGuidanceInput = {}): string {
 		.filter(Boolean);
 	return blocks.join('\n\n');
 }
+
+export type ToolingContextInput = {
+	toolNames?: readonly string[];
+};
+
+/**
+ * Per-turn inventory from the host's finalized tool authority. It tells the
+ * model which interfaces it can actually call without guessing from config
+ * or from the static workspace prompt.
+ */
+export function buildToolingContext(input: ToolingContextInput = {}): string {
+	const seen = new Set<string>();
+	const names: string[] = [];
+	for (const raw of input.toolNames ?? []) {
+		const name = typeof raw === 'string' ? raw.trim() : '';
+		if (!name || seen.has(name)) continue;
+		seen.add(name);
+		names.push(name);
+	}
+	if (names.length === 0) return '';
+	return [
+		'## Tooling',
+		`Tools available this turn. Call each by its exact name: ${names.map((n) => `\`${n}\``).join(', ')}.`,
+		'These are your own callable interfaces; use them directly instead of asking your principal to run them.'
+	].join('\n');
+}
