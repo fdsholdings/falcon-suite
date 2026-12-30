@@ -7,6 +7,7 @@ installed and configured on its own.
 - `docs/work-commands.md` — the Work command list.
 - `docs/vault-spec.md` — the Vault 5 specification.
 - `docs/link-spec.md` — the approved Falcon Link requirements and issue sequence.
+- `docs/fredbot-agent-loop.md` — the Fredbot Agent Loop design.
 - `packages/work/src/store/schema.ts` — the Work data model.
 - `packages/work/seed/` — tooling for an evaluation database: `lib.mjs` (a builder over the draft
   schema) and `report.mjs` (renders the Work tab's content as text). The seed data itself was real
@@ -24,6 +25,8 @@ migration are tracked in #61. This suite-only change does not rename runtime ide
 - `packages/vault` — **Falcon Vault** (`@fdsouvenir/falcon-vault`, plugin id `falcon-vault`).
 - `packages/link` — **Falcon Link** (`@fdsouvenir/falcon-link`, plugin id `falcon-link`);
   Google/Microsoft connections, account ownership and purpose; preview delivery in progress.
+- `packages/config` — **Fredbot Config** (`@fdsouvenir/fredbot-config`, plugin id `fredbot-config`);
+  per-agent switch for the Fredbot v1 system prompt.
 
 ## Suite branding
 

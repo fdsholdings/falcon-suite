@@ -1,0 +1,31 @@
+export type ToolDefinition = {
+	name?: string;
+	[key: string]: unknown;
+};
+
+export type BuildToolsInput = {
+	admittedTools?: readonly ToolDefinition[];
+};
+
+/**
+ * The tool array for the turn comes from the admitted tool set. The ordinary
+ * before_prompt_build hook cannot see final admitted tools in OpenClaw
+ * 2026.12.22, so the hook passes what it knows and this function copies it
+ * without inventing tools.
+ */
+export function buildTools(input: BuildToolsInput = {}): ToolDefinition[] {
+	return [...(input.admittedTools ?? [])];
+}
+
+export type BuildToolGuidanceInput = {
+	pluginGuidance?: string;
+	mechanics?: readonly string[];
+};
+
+/** Plugin-supplied tool guidance plus fixed mechanics that belong inside Tool Use. */
+export function buildToolGuidance(input: BuildToolGuidanceInput = {}): string {
+	const blocks = [input.pluginGuidance ?? '', ...(input.mechanics ?? [])]
+		.map((b) => b.trim())
+		.filter(Boolean);
+	return blocks.join('\n\n');
+}
