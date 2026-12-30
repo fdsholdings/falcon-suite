@@ -1,0 +1,57 @@
+.fc-page {
+	max-width: 720px;
+	margin: 0 auto;
+	padding: 24px;
+	color: inherit;
+}
+.fc-header h1 {
+	margin: 0 0 4px;
+	font-size: 22px;
+}
+.fc-description,
+.fc-agent-id {
+	color: var(--muted-foreground, #6b7280);
+}
+.fc-description {
+	margin: 0 0 20px;
+}
+.fc-notice:empty {
+	display: none;
+}
+.fc-notice {
+	margin: 0 0 12px;
+}
+.fc-list {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border-top: 1px solid var(--border, #e5e7eb);
+}
+.fc-row {
+	border-bottom: 1px solid var(--border, #e5e7eb);
+}
+.fc-label {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 16px;
+	padding: 14px 0;
+	cursor: pointer;
+}
+.fc-agent {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.fc-agent-name {
+	font-weight: 600;
+}
+.fc-agent-id {
+	font-size: 12px;
+}
+.fc-switch {
+	width: 20px;
+	height: 20px;
+	cursor: pointer;
+	accent-color: var(--accent, #2563eb);
+}

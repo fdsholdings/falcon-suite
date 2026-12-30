@@ -1,0 +1,33 @@
+{
+  "id": "fredbot-config",
+  "name": "Fredbot Config",
+  "description": "Choose which Gateway agents use the Fredbot v1 system prompt.",
+  "version": "0.1.0-dev.0",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "maxFileChars": {
+        "type": "integer",
+        "minimum": 100,
+        "maximum": 1000000,
+        "description": "Per-file character limit for workspace files in the Fredbot prompt. Default 20000."
+      }
+    }
+  },
+  "controlUi": {
+    "entry": "dist/control-ui/516d5afb50561895dab6d75ab4d178a77c9f8211627050edd1baa102d049a24f/index.js",
+    "styles": [
+      "dist/control-ui/516d5afb50561895dab6d75ab4d178a77c9f8211627050edd1baa102d049a24f/index.css"
+    ]
+  },
+  "contracts": {
+    "conversationAccess": [
+      "read"
+    ],
+    "tools": []
+  }
+}
