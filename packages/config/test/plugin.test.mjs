@@ -63,7 +63,14 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 	const on = await actions.get('set').handler({
 		payload: { agent_id: 'config-test', enabled: true }
 	});
-	assert.deepEqual(on, { ok: true, result: { agent_id: 'config-test', enabled: true } });
+	assert.deepEqual(on, {
+		ok: true,
+		result: {
+			agent_id: 'config-test',
+			enabled: true,
+			memory: { private: true, shared: false, background: true }
+		}
+	});
 
 	const rendered = hook({}, ctxFor('config-test'));
 	assert.ok(rendered);
@@ -206,6 +213,30 @@ test('current-time block uses the configured user timezone', async () => {
 	assert.ok(!rendered.systemPrompt.includes('Pacific/Kiritimati'));
 });
 
+test('a shared destination wins over a background trigger, and ambiguous main turns omit memory', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = workspace();
+	const { hooks, actions } = loadPlugin(stateDir);
+	const hook = hooks.get('before_prompt_build');
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	const base = { agentId: 'alpha', workspaceDir: ws };
+
+	const scheduledGroup = hook(
+		{},
+		{ ...base, sessionKey: 'agent:alpha:telegram:group:42', trigger: 'cron' }
+	);
+	assert.ok(!scheduledGroup.systemPrompt.includes('MEMORY text.'));
+
+	const ambiguousMain = hook(
+		{},
+		{ ...base, sessionKey: 'agent:alpha:main', memoryAudience: { kind: 'conversation' } }
+	);
+	assert.ok(!ambiguousMain.systemPrompt.includes('MEMORY text.'));
+
+	const isolatedCron = hook({}, { ...base, sessionKey: 'agent:alpha:cron:job-1' });
+	assert.ok(isolatedCron.systemPrompt.includes('MEMORY text.'));
+});
+
 function runtimeConfigMock(entries = {}) {
 	let cfg = { agents: { entries: structuredClone(entries) } };
 	return {
@@ -247,4 +278,35 @@ test('enable sets per-agent contextInjection never and disable restores the prio
 	assert.equal(runtime.entry('alpha').contextInjection, 'always');
 	await actions.get('set').handler({ payload: { agent_id: 'beta', enabled: false } });
 	assert.equal('contextInjection' in runtime.entry('beta'), false);
+});
+
+test('a failed config write rejects the switch and keeps the prior setting', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const runtime = runtimeConfigMock({ alpha: { contextInjection: 'always' } });
+	runtime.config.mutateConfigFile = async () => {
+		throw new Error('config locked');
+	};
+	const { actions } = loadPlugin(stateDir, {}, {}, runtime);
+	const result = await actions
+		.get('set')
+		.handler({ payload: { agent_id: 'alpha', enabled: true } });
+	assert.equal(result.ok, false);
+	assert.match(String(result.error ?? ''), /config locked/);
+	assert.equal(
+		await actions
+			.get('overview')
+			.handler({ payload: {} })
+			.then((v) => v.result.switches.alpha),
+		undefined
+	);
+});
+
+test('disable preserves an operator who removed the override', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const runtime = runtimeConfigMock({ alpha: { contextInjection: 'always' } });
+	const { actions } = loadPlugin(stateDir, {}, {}, runtime);
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	delete runtime.entry('alpha').contextInjection;
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: false } });
+	assert.equal('contextInjection' in runtime.entry('alpha'), false);
 });

@@ -25,7 +25,7 @@ Each enabled agent has three switches for `MEMORY.md`:
 - **Groups, channels and rooms** — default off.
 - **Background runs** (cron, heartbeat, subagent, ACP, isolated) — default on.
 
-The memory class is chosen from the turn's chat type and session key/trigger. Unknown input falls to the private class. Choices are kept when an agent is switched off and on.
+The memory class is chosen from the turn's chat type and session key/trigger. Shared destinations win over triggers, and ambiguous input omits `MEMORY.md`. Choices are kept when an agent is switched off and on.
 
 On enable, Fredbot Config records the agent's prior `agents.entries.<id>.contextInjection` value, including absence, and sets the per-agent override to `"never"` so OpenClaw's embedded bootstrap injection does not duplicate our prompt. On disable it restores the prior explicit value or removes the override. It never changes `agents.defaults.contextInjection`. If an operator changed the setting after Fredbot set it, that value is preserved.
 

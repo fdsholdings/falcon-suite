@@ -30,7 +30,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		el('h1', 'Fredbot Config'),
 		el(
 			'p',
-			'Choose which agents use the Fredbot v1 system prompt and what workspace memory they receive.',
+			'Choose which agents use the Fredbot v1 system prompt and what workspace memory they receive. v1 applies to embedded agents; CLI, native Codex and ACP stay stock.',
 			'fc-description'
 		)
 	);
@@ -64,12 +64,15 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		void feature
 			.invoke('set', { agent_id: agentId, enabled: checked })
 			.then((value: unknown) => {
-				const result = value as { agent_id: string; enabled: boolean };
+				const result = value as { agent_id: string; enabled: boolean; memory?: MemorySettings };
 				if (disposed) return;
 				const current = agentSettings(result.agent_id);
 				settings = {
 					...settings,
-					[result.agent_id]: { ...current, enabled: result.enabled }
+					[result.agent_id]: {
+						enabled: result.enabled,
+						memory: result.memory ?? current.memory
+					}
 				};
 				saveError = null;
 			})
@@ -95,7 +98,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		checked: boolean,
 		input: HTMLInputElement
 	) {
-		const busyKey = `${agentId}:${key}`;
+		const busyKey = agentId;
 		if (busy.has(busyKey)) return;
 		busy.add(busyKey);
 		input.disabled = true;
@@ -127,7 +130,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		input.type = 'checkbox';
 		input.setAttribute('aria-label', `${label} for ${agentId}`);
 		input.checked = agentSettings(agentId).memory[key];
-		input.disabled = busy.has(`${agentId}:${key}`);
+		input.disabled = busy.has(agentId);
 		input.addEventListener('change', () => toggleMemory(agentId, key, input.checked, input));
 		row.append(el('span', label), input);
 		return row;
@@ -172,7 +175,11 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 				memory.append(
 					memoryRow(agent.id, 'private', 'Private chats and DMs'),
 					memoryRow(agent.id, 'shared', 'Groups, channels and rooms'),
-					memoryRow(agent.id, 'background', 'Background runs (cron, subagent, ACP, isolated)')
+					memoryRow(
+						agent.id,
+						'background',
+						'Background runs (cron, heartbeat, subagents, isolated)'
+					)
 				);
 				item.append(memory);
 			}

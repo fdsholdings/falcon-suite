@@ -50,21 +50,34 @@ function workspaceFile(
 	return renderWorkspaceFile({ name, content }, limit);
 }
 
-export type MemoryClass = 'private' | 'shared' | 'background';
+export type MemoryClass = 'private' | 'shared' | 'background' | 'unknown';
 
-/** Classifies the turn for the three memory switches. Unknown input falls to private. */
+/** Classifies the turn for the three memory switches. Unknown input omits memory. */
 export function memoryClass(ctx: HookContext): MemoryClass {
 	const key = (ctx.sessionKey ?? '').toLowerCase();
 	const chatType = ctx.chatType?.toLowerCase();
-	if (ctx.jobId || (ctx.trigger && ctx.trigger !== 'user')) return 'background';
-	if (chatType && chatType !== 'direct') return 'shared';
-	if (/:(subagent|subagents|cron|heartbeat|acp|isolated):/.test(key)) return 'background';
+	if (chatType) return chatType === 'direct' ? 'private' : 'shared';
+	// A shared destination wins over a trigger: a cron turn into a group is
+	// still a group turn.
 	if (/:(group|channel|room|guild)(:|[-_])/.test(key) || /@g\.us/.test(key)) return 'shared';
+	if (/:(subagent|subagents|cron|heartbeat|acp|isolated):/.test(key)) return 'background';
+	if (ctx.jobId || (ctx.trigger && ctx.trigger !== 'user')) return 'background';
+	if (key.endsWith(':main')) {
+		// A main key can be a group routed with groupScope=main.
+		if (ctx.memoryAudience?.kind === 'conversation') return 'unknown';
+		return 'private';
+	}
+	if (key.includes(':direct:') || key.includes(':dm:')) return 'private';
+	const kind = ctx.memoryAudience?.kind;
+	if (kind === 'owner-private') return 'private';
+	if (kind === 'conversation') return 'unknown';
+	if (!key) return 'unknown';
 	return 'private';
 }
 
 function memoryEligible(ctx: HookContext, memory: MemorySettings): boolean {
-	return memory[memoryClass(ctx)];
+	const cls = memoryClass(ctx);
+	return cls === 'unknown' ? false : memory[cls];
 }
 
 function osLabel(): string {

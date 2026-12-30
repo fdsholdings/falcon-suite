@@ -85,7 +85,7 @@ async function syncContextInjection(
 
 	if (enabled) {
 		if (current === 'never') return;
-		store.setContextInjectionPrior(agentId, typeof current === 'string' ? current : null);
+		const prior = typeof current === 'string' ? current : null;
 		await runtime.mutateConfigFile({
 			afterWrite: { mode: 'auto' },
 			mutate(draft) {
@@ -95,26 +95,36 @@ async function syncContextInjection(
 				draft.agents.entries[agentId].contextInjection = 'never';
 			}
 		});
+		store.setContextInjectionPrior(agentId, prior);
 		return;
 	}
 
 	const prior = store.getContextInjectionPrior(agentId);
 	if (prior === undefined) return;
-	if (current !== 'never' && current !== undefined) {
-		// Someone changed the setting after Fredbot set it; preserve their value.
-		store.setContextInjectionPrior(agentId, undefined);
-		return;
-	}
 	await runtime.mutateConfigFile({
 		afterWrite: { mode: 'auto' },
 		mutate(draft) {
 			const entry = draft.agents?.entries?.[agentId];
-			if (!entry) return;
+			// Restore only while Fredbot's override is still in place. If the
+			// operator changed or removed it, keep their choice.
+			if (!entry || entry.contextInjection !== 'never') return;
 			if (prior === null) delete entry.contextInjection;
 			else entry.contextInjection = prior;
 		}
 	});
 	store.setContextInjectionPrior(agentId, undefined);
+}
+
+async function reconcileEnabled(api: unknown, store: SwitchStore): Promise<void> {
+	for (const id of Object.keys(store.snapshot())) {
+		try {
+			await syncContextInjection(api, store, id, true);
+		} catch (error) {
+			((api as { logger?: { warn?: (message: string) => void } }).logger?.warn ?? (() => {}))(
+				`Fredbot Config could not reconcile contextInjection for ${id}: ${String(error)}`
+			);
+		}
+	}
 }
 
 const plugin = defineFeaturePlugin({
@@ -132,6 +142,7 @@ const plugin = defineFeaturePlugin({
 			id: PLUGIN_ID,
 			start(ctx) {
 				store = new SwitchStore(path.join(ctx.stateDir, PLUGIN_ID));
+				void reconcileEnabled(api, store);
 			},
 			stop() {
 				store = undefined;
@@ -181,15 +192,19 @@ const plugin = defineFeaturePlugin({
 			},
 			async set(input: { agent_id: string; enabled: boolean }) {
 				const s = ready();
-				s.set(input.agent_id, input.enabled);
 				try {
 					await syncContextInjection(api, s, input.agent_id, input.enabled);
 				} catch (error) {
-					api.logger?.warn?.(
-						`Fredbot Config could not update contextInjection for ${input.agent_id}: ${String(error)}`
+					throw new Error(
+						`Could not update contextInjection for ${input.agent_id}: ${error instanceof Error ? error.message : String(error)}`
 					);
 				}
-				return { agent_id: input.agent_id, enabled: input.enabled };
+				s.set(input.agent_id, input.enabled);
+				return {
+					agent_id: input.agent_id,
+					enabled: input.enabled,
+					memory: s.getSettings(input.agent_id).memory
+				};
 			},
 			set_memory(input: { agent_id: string; memory: Partial<MemorySettings> }) {
 				const s = ready();
