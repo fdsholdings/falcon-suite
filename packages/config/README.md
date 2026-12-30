@@ -3,23 +3,37 @@
 OpenClaw plugin `fredbot-config` that lets you choose which Gateway agents use the **Fredbot v1 system prompt**.
 
 - One switch per Gateway agent on the **Fredbot Config** page. Every agent starts off.
-- **On:** that agent's turns get the Fredbot v1 system prompt through `before_prompt_build`, plus the per-turn Current Time block through `prependContext`.
+- **On:** that agent's embedded turns get the Fredbot v1 system prompt through `before_prompt_build`, plus the per-turn Current Time block through `prependContext`.
 - **Off:** the plugin returns nothing, so OpenClaw's stock system prompt applies.
-- Switch state is saved per agent in the plugin's state directory (`fredbot-config/switches.json`) and survives restarts.
+- Switch state and memory choices are saved per agent in the plugin's state directory (`fredbot-config/switches.json`) and survive restarts.
 
-The prompt is produced by the **Fredbot Agent Loop** (version `2026.12.22.preview1`, anchored to the OpenClaw Gateway release). Pure functions in `src/loop/` render the system prompt and per-turn time block from caller-supplied inputs; `src/prompt.ts` reads the agent workspace and turns `before_prompt_build` context into those inputs.
+The prompt is produced by the **Fredbot Agent Loop** (version `2026.12.22.preview2`, anchored to the OpenClaw Gateway release). Pure functions in `src/loop/` render the system prompt and per-turn time block from caller-supplied inputs; `src/prompt.ts` reads the agent workspace and turns `before_prompt_build` context into those inputs.
+
+v1 supports the **embedded OpenClaw path only**. CLI, native Codex and ACP stay stock-only for now and are left to OpenClaw.
 
 ## Workspace files
 
-`AGENTS.md`, `SOUL.md`, `IDENTITY.md`, workspace `USER.md` and `MEMORY.md` are read whole from the agent workspace. Each file has a per-file limit (default 20,000 characters; set `maxFileChars` in the plugin config to change it). A file cut at the limit gets one marker next to it: `[<name> truncated at <limit> characters. Full file on disk.]`. `MEMORY.md` is included only for eligible private sessions.
+`AGENTS.md`, `SOUL.md`, `IDENTITY.md` and workspace `USER.md` are read whole from the agent workspace. Each file has a per-file limit (default 20,000 characters; set `maxFileChars` in the plugin config to change it). A file cut at the limit gets one marker next to it: `[<name> truncated at <limit> characters. Full file on disk.]`.
 
-Personal instructions come from `users/<profile-id>/USER.md`. The ordinary `before_prompt_build` hook does not receive the selected profile id, so v1 omits the Personal instructions block rather than guessing from `users/`. `MEMORY.md` is included only when OpenClaw marks the turn `owner-private`; unknown audiences omit it.
+Personal instructions come from `users/<profile-id>/USER.md`. The ordinary `before_prompt_build` hook does not receive the selected profile id, so v1 omits the Personal instructions block rather than guessing from `users/`.
+
+## Workspace MEMORY.md switches
+
+Each enabled agent has three switches for `MEMORY.md`:
+
+- **Private chats and DMs** — default on.
+- **Groups, channels and rooms** — default off.
+- **Background runs** (cron, heartbeat, subagent, ACP, isolated) — default on.
+
+The memory class is chosen from the turn's chat type and session key/trigger. Unknown input falls to the private class. Choices are kept when an agent is switched off and on.
+
+On enable, Fredbot Config records the agent's prior `agents.entries.<id>.contextInjection` value, including absence, and sets the per-agent override to `"never"` so OpenClaw's embedded bootstrap injection does not duplicate our prompt. On disable it restores the prior explicit value or removes the override. It never changes `agents.defaults.contextInjection`. If an operator changed the setting after Fredbot set it, that value is preserved.
 
 ## Placeholders available in v1
 
-OpenClaw's `before_prompt_build` hook cannot see final admitted tools, skill indexes, MCP server instructions, plugin tool guidance, project memory or session working-directory overrides. Those placeholder blocks are omitted for now rather than invented. Interaction usage blocks render from admitted tool ids supplied to the loop; the production hook leaves them out until OpenClaw exposes admitted tools to this hook.
+OpenClaw's ordinary `before_prompt_build` hook cannot see final admitted tools, skill indexes, MCP server instructions, plugin tool guidance, project memory or session working-directory overrides. Those placeholder blocks are omitted for now rather than invented. Interaction usage blocks render from admitted tool ids supplied to the loop; the production hook leaves them out until OpenClaw exposes admitted tools to this hook.
 
-On the Codex harness OpenClaw may also deliver AGENTS.md and request-local personal files itself. Verify request composition there before enabling the switch for Codex agents; the embedded Gateway runtime is the v1 test target.
+On the Codex harness OpenClaw may also deliver AGENTS.md and request-local personal files itself. v1 leaves non-embedded harnesses on OpenClaw's stock prompt.
 
 ## Development
 

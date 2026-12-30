@@ -5,7 +5,14 @@ import { PLUGIN_ID } from './identity.js';
 import './control-ui.css';
 
 type AgentRow = { id: string; name?: string };
-type Overview = { switches?: Record<string, boolean> };
+type MemorySettings = { private: boolean; shared: boolean; background: boolean };
+type AgentSettings = { enabled: boolean; memory: MemorySettings };
+type Overview = {
+	switches?: Record<string, boolean>;
+	agents?: Record<string, AgentSettings>;
+};
+
+const DEFAULT_MEMORY: MemorySettings = { private: true, shared: false, background: true };
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) {
 	const node = document.createElement(tag);
@@ -21,7 +28,11 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	const header = el('header', undefined, 'fc-header');
 	header.append(
 		el('h1', 'Fredbot Config'),
-		el('p', 'Choose which agents use the Fredbot v1 system prompt.', 'fc-description')
+		el(
+			'p',
+			'Choose which agents use the Fredbot v1 system prompt and what workspace memory they receive.',
+			'fc-description'
+		)
 	);
 	const notice = el('p', undefined, 'fc-notice');
 	notice.setAttribute('role', 'status');
@@ -30,7 +41,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	root.append(header, notice, list);
 	container.append(root);
 
-	let switches: Record<string, boolean> = {};
+	let settings: Record<string, AgentSettings> = {};
 	let loaded = false;
 	let failed: string | null = null;
 	let saveError: string | null = null;
@@ -38,6 +49,8 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	const busy = new Set<string>();
 
 	const agents = () => (host.agents.rows as readonly AgentRow[]) ?? [];
+	const agentSettings = (id: string): AgentSettings =>
+		settings[id] ?? { enabled: false, memory: { ...DEFAULT_MEMORY } };
 
 	function setNotice(text: string, error = false) {
 		notice.textContent = text;
@@ -53,10 +66,11 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 			.then((value: unknown) => {
 				const result = value as { agent_id: string; enabled: boolean };
 				if (disposed) return;
-				const next = { ...switches };
-				if (result.enabled) next[result.agent_id] = true;
-				else delete next[result.agent_id];
-				switches = next;
+				const current = agentSettings(result.agent_id);
+				settings = {
+					...settings,
+					[result.agent_id]: { ...current, enabled: result.enabled }
+				};
 				saveError = null;
 			})
 			.catch((error: unknown) => {
@@ -73,6 +87,50 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 				busy.delete(agentId);
 				if (!disposed) render();
 			});
+	}
+
+	function toggleMemory(
+		agentId: string,
+		key: keyof MemorySettings,
+		checked: boolean,
+		input: HTMLInputElement
+	) {
+		const busyKey = `${agentId}:${key}`;
+		if (busy.has(busyKey)) return;
+		busy.add(busyKey);
+		input.disabled = true;
+		void feature
+			.invoke('set_memory', { agent_id: agentId, memory: { [key]: checked } })
+			.then((value: unknown) => {
+				const result = value as { agent_id: string; enabled: boolean; memory: MemorySettings };
+				if (disposed) return;
+				settings = {
+					...settings,
+					[result.agent_id]: { enabled: result.enabled, memory: result.memory }
+				};
+				saveError = null;
+			})
+			.catch((error: unknown) => {
+				if (disposed) return;
+				const message = error instanceof Error ? error.message : String(error);
+				saveError = `Could not save memory settings: ${message}`;
+			})
+			.finally(() => {
+				busy.delete(busyKey);
+				if (!disposed) render();
+			});
+	}
+
+	function memoryRow(agentId: string, key: keyof MemorySettings, label: string) {
+		const row = el('label', undefined, 'fc-memory-row');
+		const input = el('input', undefined, 'fc-switch');
+		input.type = 'checkbox';
+		input.setAttribute('aria-label', `${label} for ${agentId}`);
+		input.checked = agentSettings(agentId).memory[key];
+		input.disabled = busy.has(`${agentId}:${key}`);
+		input.addEventListener('change', () => toggleMemory(agentId, key, input.checked, input));
+		row.append(el('span', label), input);
+		return row;
 	}
 
 	function render() {
@@ -93,6 +151,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		setNotice(saveError ?? '', saveError !== null);
 		for (const agent of rows) {
 			const name = agent.name?.trim() || agent.id;
+			const current = agentSettings(agent.id);
 			const item = el('li', undefined, 'fc-row');
 			const label = el('label', undefined, 'fc-label');
 			const copy = el('span', undefined, 'fc-agent');
@@ -102,11 +161,21 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 			input.type = 'checkbox';
 			input.setAttribute('role', 'switch');
 			input.setAttribute('aria-label', `Fredbot v1 prompt for ${name}`);
-			input.checked = switches[agent.id] === true;
+			input.checked = current.enabled;
 			input.disabled = busy.has(agent.id);
 			input.addEventListener('change', () => toggle(agent.id, input.checked, input));
 			label.append(copy, input);
 			item.append(label);
+			if (current.enabled) {
+				const memory = el('fieldset', undefined, 'fc-memory');
+				memory.append(el('legend', 'Automatically include workspace MEMORY.md'));
+				memory.append(
+					memoryRow(agent.id, 'private', 'Private chats and DMs'),
+					memoryRow(agent.id, 'shared', 'Groups, channels and rooms'),
+					memoryRow(agent.id, 'background', 'Background runs (cron, subagent, ACP, isolated)')
+				);
+				item.append(memory);
+			}
 			list.append(item);
 		}
 	}
@@ -118,7 +187,11 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		.then((value: unknown) => {
 			const result = value as Overview;
 			if (disposed) return;
-			switches = result.switches ?? {};
+			const next: Record<string, AgentSettings> = { ...(result.agents ?? {}) };
+			for (const [id, enabled] of Object.entries(result.switches ?? {})) {
+				if (enabled && !next[id]) next[id] = { enabled: true, memory: { ...DEFAULT_MEMORY } };
+			}
+			settings = next;
 			loaded = true;
 			render();
 		})

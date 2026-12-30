@@ -3,7 +3,7 @@ import { defineFeaturePlugin } from 'openclaw/plugin-sdk/feature-plugin';
 import { contract } from './contract.js';
 import { PLUGIN_ID } from './identity.js';
 import { renderPromptForContext, type HookContext } from './prompt.js';
-import { SwitchStore } from './store.js';
+import { SwitchStore, type MemorySettings } from './store.js';
 
 const configJsonSchema = {
 	type: 'object' as const,
@@ -56,6 +56,67 @@ const configSchema = {
 	}
 };
 
+type RuntimeConfigApi = {
+	current?: () => { agents?: { entries?: Record<string, { contextInjection?: unknown }> } };
+	mutateConfigFile?: (input: {
+		afterWrite: { mode: 'auto' };
+		mutate: (draft: {
+			agents?: { entries?: Record<string, { contextInjection?: unknown }> };
+		}) => void;
+	}) => Promise<unknown>;
+};
+
+/**
+ * Fredbot Config owns per-agent OpenClaw contextInjection for the embedded
+ * path. Record the prior explicit/inherited value on enable, set "never", and
+ * restore on disable. Existing operator changes are left alone.
+ */
+async function syncContextInjection(
+	api: unknown,
+	store: SwitchStore,
+	agentId: string,
+	enabled: boolean
+): Promise<void> {
+	const runtime = ((api as { runtime?: { config?: RuntimeConfigApi } }).runtime?.config ??
+		undefined) as RuntimeConfigApi | undefined;
+	if (!runtime?.current || typeof runtime.mutateConfigFile !== 'function') return;
+	const cfg = runtime.current();
+	const current = cfg?.agents?.entries?.[agentId]?.contextInjection;
+
+	if (enabled) {
+		if (current === 'never') return;
+		store.setContextInjectionPrior(agentId, typeof current === 'string' ? current : null);
+		await runtime.mutateConfigFile({
+			afterWrite: { mode: 'auto' },
+			mutate(draft) {
+				draft.agents ??= {};
+				draft.agents.entries ??= {};
+				draft.agents.entries[agentId] ??= {};
+				draft.agents.entries[agentId].contextInjection = 'never';
+			}
+		});
+		return;
+	}
+
+	const prior = store.getContextInjectionPrior(agentId);
+	if (prior === undefined) return;
+	if (current !== 'never' && current !== undefined) {
+		// Someone changed the setting after Fredbot set it; preserve their value.
+		store.setContextInjectionPrior(agentId, undefined);
+		return;
+	}
+	await runtime.mutateConfigFile({
+		afterWrite: { mode: 'auto' },
+		mutate(draft) {
+			const entry = draft.agents?.entries?.[agentId];
+			if (!entry) return;
+			if (prior === null) delete entry.contextInjection;
+			else entry.contextInjection = prior;
+		}
+	});
+	store.setContextInjectionPrior(agentId, undefined);
+}
+
 const plugin = defineFeaturePlugin({
 	contract,
 	name: 'Fredbot Config',
@@ -80,6 +141,9 @@ const plugin = defineFeaturePlugin({
 		api.on('before_prompt_build', (_event, ctx) => {
 			if (!store || !ctx.agentId || !store.isEnabled(ctx.agentId)) return;
 			try {
+				// v1 supports the embedded OpenClaw path only.
+				const harness = (ctx as { agentHarnessId?: string }).agentHarnessId;
+				if (harness && harness !== 'openclaw') return;
 				const cfg = (api.pluginConfig ?? {}) as { maxFileChars?: unknown };
 				const maxFileChars =
 					typeof cfg.maxFileChars === 'number' &&
@@ -95,7 +159,8 @@ const plugin = defineFeaturePlugin({
 						: undefined;
 				const rendered = renderPromptForContext(ctx as unknown as HookContext, {
 					maxFileChars,
-					timeZone
+					timeZone,
+					memory: store.getSettings(ctx.agentId).memory
 				});
 				return {
 					systemPrompt: rendered.systemPrompt,
@@ -111,12 +176,25 @@ const plugin = defineFeaturePlugin({
 
 		return {
 			overview() {
-				return { switches: ready().snapshot() };
+				const s = ready();
+				return { switches: s.snapshot(), agents: s.settingsSnapshot() };
 			},
-			set(input: { agent_id: string; enabled: boolean }) {
+			async set(input: { agent_id: string; enabled: boolean }) {
 				const s = ready();
 				s.set(input.agent_id, input.enabled);
+				try {
+					await syncContextInjection(api, s, input.agent_id, input.enabled);
+				} catch (error) {
+					api.logger?.warn?.(
+						`Fredbot Config could not update contextInjection for ${input.agent_id}: ${String(error)}`
+					);
+				}
 				return { agent_id: input.agent_id, enabled: input.enabled };
+			},
+			set_memory(input: { agent_id: string; memory: Partial<MemorySettings> }) {
+				const s = ready();
+				const settings = s.setMemory(input.agent_id, input.memory);
+				return { agent_id: input.agent_id, ...settings };
 			}
 		};
 	}

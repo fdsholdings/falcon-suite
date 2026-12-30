@@ -73,3 +73,23 @@
 	cursor: pointer;
 	accent-color: var(--accent);
 }
+.fc-memory {
+	margin: 0 0 var(--space-4);
+	padding: 0 0 var(--space-2) calc(var(--space-4) + 8px);
+	border: 0;
+}
+.fc-memory legend {
+	margin-bottom: var(--space-2);
+	color: var(--muted);
+	font-size: var(--control-ui-text-sm);
+}
+.fc-memory-row {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--space-4);
+	padding: var(--space-1) 0;
+	color: var(--text-strong);
+	font-size: var(--control-ui-text-sm);
+	cursor: pointer;
+}

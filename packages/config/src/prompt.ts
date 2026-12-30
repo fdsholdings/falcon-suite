@@ -4,6 +4,7 @@ import path from 'node:path';
 import { buildPrependContext } from './loop/prepend.js';
 import { buildSystemPrompt, type SystemPromptInput } from './loop/system-prompt.js';
 import { DEFAULT_MAX_FILE_CHARS, renderWorkspaceFile } from './loop/workspace.js';
+import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from './store.js';
 
 /** The subset of the OpenClaw before_prompt_build ctx this plugin reads. */
 export type HookContext = {
@@ -12,6 +13,11 @@ export type HookContext = {
 	workspaceDir?: string;
 	memoryAudience?: { kind?: string };
 	sandboxed?: boolean;
+	readOnly?: boolean;
+	chatType?: string;
+	trigger?: string;
+	jobId?: string;
+	agentHarnessId?: string;
 };
 
 export type RenderOptions = {
@@ -19,6 +25,7 @@ export type RenderOptions = {
 	now?: Date | string | number;
 	timeZone?: string;
 	host?: string;
+	memory?: MemorySettings;
 };
 
 const PATH_GUIDANCE =
@@ -43,16 +50,21 @@ function workspaceFile(
 	return renderWorkspaceFile({ name, content }, limit);
 }
 
-function memoryEligible(ctx: HookContext): boolean {
-	const key = ctx.sessionKey ?? '';
-	if (!key) return false;
-	if (/:(group|channel|room):/.test(key)) return false;
-	if (/:(subagent|subagents|cron|acp|isolated):/.test(key)) return false;
-	const kind = ctx.memoryAudience?.kind;
-	if (kind === 'owner-private' || kind === 'conversation') return true;
-	// CLI and direct sessions may omit memoryAudience; their private session
-	// keys still match OpenClaw's stock workspace-file eligibility.
-	return kind === undefined;
+export type MemoryClass = 'private' | 'shared' | 'background';
+
+/** Classifies the turn for the three memory switches. Unknown input falls to private. */
+export function memoryClass(ctx: HookContext): MemoryClass {
+	const key = (ctx.sessionKey ?? '').toLowerCase();
+	const chatType = ctx.chatType?.toLowerCase();
+	if (ctx.jobId || (ctx.trigger && ctx.trigger !== 'user')) return 'background';
+	if (chatType && chatType !== 'direct') return 'shared';
+	if (/:(subagent|subagents|cron|heartbeat|acp|isolated):/.test(key)) return 'background';
+	if (/:(group|channel|room|guild)(:|[-_])/.test(key) || /@g\.us/.test(key)) return 'shared';
+	return 'private';
+}
+
+function memoryEligible(ctx: HookContext, memory: MemorySettings): boolean {
+	return memory[memoryClass(ctx)];
 }
 
 function osLabel(): string {
@@ -62,13 +74,14 @@ function osLabel(): string {
 /** Turns the hook ctx and workspace files into pure Agent Loop inputs. */
 export function promptInputFromContext(
 	ctx: HookContext,
-	options?: { maxFileChars?: number; host?: string }
+	options?: { maxFileChars?: number; host?: string; memory?: MemorySettings }
 ): SystemPromptInput {
 	const rawLimit = options?.maxFileChars;
 	const limit =
 		typeof rawLimit === 'number' && Number.isFinite(rawLimit) && rawLimit > 0
 			? Math.floor(rawLimit)
 			: DEFAULT_MAX_FILE_CHARS;
+	const memory = options?.memory ?? DEFAULT_MEMORY_SETTINGS;
 	const dir = ctx.workspaceDir;
 	return {
 		workspaceFiles: {
@@ -79,7 +92,7 @@ export function promptInputFromContext(
 			// The ordinary hook does not carry the selected profile id, so the
 			// personal file is omitted rather than guessed from users/.
 			personalInstructions: undefined,
-			memoryMd: memoryEligible(ctx) ? workspaceFile(dir, 'MEMORY.md', limit) : undefined
+			memoryMd: memoryEligible(ctx, memory) ? workspaceFile(dir, 'MEMORY.md', limit) : undefined
 		},
 		workspaceFacts: {
 			workingDirectory: dir,
@@ -106,7 +119,8 @@ export function renderPromptForContext(
 ): RenderedPrompt {
 	const input = promptInputFromContext(ctx, {
 		maxFileChars: options.maxFileChars,
-		host: options.host
+		host: options.host,
+		memory: options.memory
 	});
 	const timeZone = options.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 	return {

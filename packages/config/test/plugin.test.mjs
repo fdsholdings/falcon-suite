@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import plugin from '../dist/index.js';
 
-function loadPlugin(stateDir, pluginConfig = {}, config = {}) {
+function loadPlugin(stateDir, pluginConfig = {}, config = {}, runtime = undefined) {
 	const services = new Map();
 	const actions = new Map();
 	const hooks = new Map();
@@ -13,6 +13,7 @@ function loadPlugin(stateDir, pluginConfig = {}, config = {}) {
 		id: 'fredbot-config',
 		pluginConfig,
 		config,
+		...(runtime ? { runtime } : {}),
 		logger: { warn() {}, info() {}, debug() {} }
 	};
 	const api = new Proxy(base, {
@@ -77,7 +78,18 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 	assert.equal(hook({}, ctxFor('config-control')), undefined);
 
 	const overview = await actions.get('overview').handler({ payload: {} });
-	assert.deepEqual(overview, { ok: true, result: { switches: { 'config-test': true } } });
+	assert.deepEqual(overview, {
+		ok: true,
+		result: {
+			switches: { 'config-test': true },
+			agents: {
+				'config-test': {
+					enabled: true,
+					memory: { private: true, shared: false, background: true }
+				}
+			}
+		}
+	});
 
 	// A restarted plugin keeps the saved switch.
 	const restarted = loadPlugin(stateDir);
@@ -87,7 +99,7 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 	assert.equal(hook({}, ctxFor('config-test')), undefined);
 });
 
-test('MEMORY.md stays out of group and subagent sessions', () => {
+test('memory switches control private, shared and background turns independently', async () => {
 	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
 	const ws = workspace();
 	const { hooks, actions } = loadPlugin(stateDir);
@@ -95,33 +107,51 @@ test('MEMORY.md stays out of group and subagent sessions', () => {
 	const base = { agentId: 'alpha', workspaceDir: ws };
 	mkdirSync(join(ws, 'users', 'profile-a'), { recursive: true });
 	writeFileSync(join(ws, 'users', 'profile-a', 'USER.md'), 'Personal text.');
-	return actions
-		.get('set')
-		.handler({ payload: { agent_id: 'alpha', enabled: true } })
-		.then(() => {
-			const privateTurn = hook(
-				{},
-				{ ...base, sessionKey: 'agent:alpha:main', memoryAudience: { kind: 'owner-private' } }
-			);
-			assert.ok(privateTurn.systemPrompt.includes('MEMORY text.'));
-			// The hook cannot resolve the selected profile id, so personal
-			// instructions are omitted rather than guessed from users/.
-			assert.ok(!privateTurn.systemPrompt.includes('Personal text.'));
-			const groupTurn = hook(
-				{},
-				{
-					...base,
-					sessionKey: 'agent:alpha:telegram:group:42',
-					memoryAudience: { kind: 'conversation' }
-				}
-			);
-			assert.ok(!groupTurn.systemPrompt.includes('MEMORY text.'));
-			assert.ok(!groupTurn.systemPrompt.includes('Personal text.'));
-			const subagentTurn = hook({}, { ...base, sessionKey: 'agent:alpha:subagent:abc' });
-			assert.ok(!subagentTurn.systemPrompt.includes('MEMORY text.'));
-			const unknownAudience = hook({}, { ...base, sessionKey: 'agent:alpha:telegram:group:42' });
-			assert.ok(!unknownAudience.systemPrompt.includes('MEMORY text.'));
-		});
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+
+	const privateTurn = hook({}, { ...base, sessionKey: 'agent:alpha:main' });
+	assert.ok(privateTurn.systemPrompt.includes('MEMORY text.'));
+	// The hook cannot resolve the selected profile id, so personal instructions
+	// are omitted rather than guessed from users/.
+	assert.ok(!privateTurn.systemPrompt.includes('Personal text.'));
+
+	// Shared is off by default.
+	const groupTurn = hook({}, { ...base, sessionKey: 'agent:alpha:telegram:group:42' });
+	assert.ok(!groupTurn.systemPrompt.includes('MEMORY text.'));
+
+	// Background is on by default, including cron and subagents.
+	const cronTurn = hook({}, { ...base, sessionKey: 'agent:alpha:cron:job-1' });
+	assert.ok(cronTurn.systemPrompt.includes('MEMORY text.'));
+	const subagentTurn = hook({}, { ...base, sessionKey: 'agent:alpha:subagent:abc' });
+	assert.ok(subagentTurn.systemPrompt.includes('MEMORY text.'));
+
+	await actions.get('set_memory').handler({
+		payload: { agent_id: 'alpha', memory: { shared: true, background: false } }
+	});
+	assert.ok(
+		hook({}, { ...base, sessionKey: 'agent:alpha:telegram:group:42' }).systemPrompt.includes(
+			'MEMORY text.'
+		)
+	);
+	assert.ok(
+		!hook({}, { ...base, sessionKey: 'agent:alpha:cron:job-1' }).systemPrompt.includes(
+			'MEMORY text.'
+		)
+	);
+
+	// Choices survive switching off and on.
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: false } });
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	assert.ok(
+		hook({}, { ...base, sessionKey: 'agent:alpha:telegram:group:42' }).systemPrompt.includes(
+			'MEMORY text.'
+		)
+	);
+	assert.ok(
+		!hook({}, { ...base, sessionKey: 'agent:alpha:cron:job-1' }).systemPrompt.includes(
+			'MEMORY text.'
+		)
+	);
 });
 
 test('config schema parses maxFileChars and the configured limit reaches rendering', async () => {
@@ -174,4 +204,47 @@ test('current-time block uses the configured user timezone', async () => {
 	);
 	assert.ok(rendered.prependContext.includes('Time zone: Pacific/Kiritimati'));
 	assert.ok(!rendered.systemPrompt.includes('Pacific/Kiritimati'));
+});
+
+function runtimeConfigMock(entries = {}) {
+	let cfg = { agents: { entries: structuredClone(entries) } };
+	return {
+		config: {
+			current: () => cfg,
+			async mutateConfigFile({ mutate }) {
+				const draft = structuredClone(cfg);
+				mutate(draft);
+				cfg = draft;
+			}
+		},
+		entry: (id) => cfg.agents.entries[id]
+	};
+}
+
+test('enable sets per-agent contextInjection never and disable restores the prior value', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = workspace();
+	const runtime = runtimeConfigMock({
+		alpha: { contextInjection: 'always' },
+		beta: {}
+	});
+	const { actions, hooks } = loadPlugin(stateDir, {}, {}, runtime);
+
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	assert.equal(runtime.entry('alpha').contextInjection, 'never');
+	await actions.get('set').handler({ payload: { agent_id: 'beta', enabled: true } });
+	assert.equal(runtime.entry('beta').contextInjection, 'never');
+
+	// Another harness is left to stock OpenClaw in v1.
+	const ctx = { agentId: 'alpha', sessionKey: 'agent:alpha:main', workspaceDir: ws };
+	assert.ok(hooks.get('before_prompt_build')({}, ctx).systemPrompt);
+	assert.equal(
+		hooks.get('before_prompt_build')({}, { ...ctx, agentHarnessId: 'codex' }),
+		undefined
+	);
+
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: false } });
+	assert.equal(runtime.entry('alpha').contextInjection, 'always');
+	await actions.get('set').handler({ payload: { agent_id: 'beta', enabled: false } });
+	assert.equal('contextInjection' in runtime.entry('beta'), false);
 });
