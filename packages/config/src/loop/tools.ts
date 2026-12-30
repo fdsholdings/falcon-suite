@@ -35,9 +35,9 @@ export type ToolingContextInput = {
 };
 
 /**
- * Per-turn inventory from the host's finalized tool authority. It tells the
- * model which interfaces it can actually call without guessing from config
- * or from the static workspace prompt.
+ * Per-turn inventory from the host's finalized tool authority. It names the
+ * admitted tool identifiers without guessing invocation mechanics or claiming
+ * direct-callability; the model reads the current tool definitions for that.
  */
 export function buildToolingContext(input: ToolingContextInput = {}): string {
 	const seen = new Set<string>();
@@ -48,10 +48,10 @@ export function buildToolingContext(input: ToolingContextInput = {}): string {
 		seen.add(name);
 		names.push(name);
 	}
-	if (names.length === 0) return '';
+	if (names.length === 0) return '## Tooling\nNo tools are admitted for this turn.';
 	return [
 		'## Tooling',
-		`Tools available this turn. Call each by its exact name: ${names.map((n) => `\`${n}\``).join(', ')}.`,
-		'These are your own callable interfaces; use them directly instead of asking your principal to run them.'
+		`Tool identifiers admitted for this turn: ${names.map((n) => `\`${n}\``).join(', ')}.`,
+		'Use the current tool definitions for invocation.'
 	].join('\n');
 }

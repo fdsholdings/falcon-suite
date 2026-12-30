@@ -189,23 +189,22 @@ const plugin = defineFeaturePlugin({
 		// OpenClaw's initial hook has no tool list. The authorized variant runs after
 		// tool policy and can name the finalized tools for this turn. It can only add
 		// turn context, not system prompt text, so the inventory travels with the
-		// turn input. The pinned 2026.12.22 authority has no list(); newer hosts do.
-		(api.on as any)(
+		// turn input. Older hosts without list() get no inventory.
+		api.on(
 			'before_prompt_build',
-			(_event: unknown, ctx: Record<string, unknown>) => {
-				if (!store || typeof ctx.agentId !== 'string' || !store.isEnabled(ctx.agentId)) return;
+			(_event, ctx) => {
+				if (!store || !ctx.agentId || !store.isEnabled(ctx.agentId)) return;
 				const harness = ctx.agentHarnessId;
 				if (typeof harness === 'string' && harness && harness !== 'openclaw') return;
 				const authority = ctx.toolAuthority as
-					| { list?: () => readonly string[]; assertActive?: () => void }
-					| undefined;
+					{ list?: () => readonly string[]; assertActive?: () => void } | undefined;
 				let names: readonly string[] | undefined;
 				try {
 					names = authority?.list?.();
 				} catch {
 					return;
 				}
-				if (!names || names.length === 0) return;
+				if (!names) return;
 				const appendContext = buildToolingContext({ toolNames: names });
 				return appendContext ? { appendContext } : undefined;
 			},

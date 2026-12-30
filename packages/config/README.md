@@ -31,7 +31,7 @@ On enable, Fredbot Config records the agent's prior `agents.entries.<id>.context
 
 ## Placeholders available in v1
 
-OpenClaw's ordinary `before_prompt_build` hook cannot see final admitted tools, skill indexes, MCP server instructions, plugin tool guidance, project memory or session working-directory overrides. When the host exposes finalized tool names to the authorized prompt hook, Fredbot adds a short per-turn Tooling inventory to the turn context so the agent knows its exact callable interfaces (including `exec`); other placeholder blocks are omitted rather than invented. Interaction usage blocks render from admitted tool ids supplied to the loop.
+OpenClaw's ordinary `before_prompt_build` hook cannot see final admitted tools, skill indexes, MCP server instructions, plugin tool guidance, project memory or session working-directory overrides. When the host exposes finalized tool names to the authorized prompt hook, Fredbot adds a short per-turn Tooling inventory to the turn context: the admitted identifiers, or an explicit no-tools line when the host reports an empty set. Invocation mechanics come from the current tool definitions. Hosts without `list()` get no inventory, and the current host does not distinguish embedded from CLI turns in this hook, so enabled CLI turns may also receive it. Interaction usage blocks render from admitted tool ids supplied to the loop; production does not supply them yet.
 
 On the Codex harness OpenClaw may also deliver AGENTS.md and request-local personal files itself. v1 leaves non-embedded harnesses on OpenClaw's stock prompt.
 

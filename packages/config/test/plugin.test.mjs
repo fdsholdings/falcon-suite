@@ -26,7 +26,12 @@ function loadPlugin(stateDir, pluginConfig = {}, config = {}, runtime = undefine
 						registerSessionAction: (action) => actions.set(action.id, action)
 					}
 				};
-			if (key === 'on') return (name, handler, options) => { const list = hooks.get(name) ?? []; list.push({ handler, options }); hooks.set(name, list); };
+			if (key === 'on')
+				return (name, handler, options) => {
+					const list = hooks.get(name) ?? [];
+					list.push({ handler, options });
+					hooks.set(name, list);
+				};
 			return () => {};
 		}
 	});
@@ -100,7 +105,9 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 
 	// A restarted plugin keeps the saved switch.
 	const restarted = loadPlugin(stateDir);
-	assert.ok(restarted.hooks.get('before_prompt_build')[0].handler({}, ctxFor('config-test')).systemPrompt);
+	assert.ok(
+		restarted.hooks.get('before_prompt_build')[0].handler({}, ctxFor('config-test')).systemPrompt
+	);
 
 	await actions.get('set').handler({ payload: { agent_id: 'config-test', enabled: false } });
 	assert.equal(hook({}, ctxFor('config-test')), undefined);
@@ -315,7 +322,9 @@ test('authorized hook advertises exact finalized tool names and leaves disabled 
 	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
 	const ws = workspace();
 	const { hooks, actions } = loadPlugin(stateDir);
-	const authorized = hooks.get('before_prompt_build').find((entry) => entry.options?.requiresToolAuthority);
+	const authorized = hooks
+		.get('before_prompt_build')
+		.find((entry) => entry.options?.requiresToolAuthority);
 	assert.ok(authorized, 'authorized prompt hook is registered');
 	assert.equal(authorized.options.requiresToolAuthority, 'after-prefilter');
 	const ctx = {
@@ -330,10 +339,27 @@ test('authorized hook advertises exact finalized tool names and leaves disabled 
 	assert.deepEqual(result, {
 		appendContext: [
 			'## Tooling',
-			'Tools available this turn. Call each by its exact name: `exec`, `read`, `write`.',
-			'These are your own callable interfaces; use them directly instead of asking your principal to run them.'
+			'Tool identifiers admitted for this turn: `exec`, `read`, `write`.',
+			'Use the current tool definitions for invocation.'
 		].join('\n')
 	});
-	assert.equal(authorized.handler({}, { ...ctx, toolAuthority: { list: () => [] } }), undefined);
+	assert.deepEqual(authorized.handler({}, { ...ctx, toolAuthority: { list: () => [] } }), {
+		appendContext: '## Tooling\nNo tools are admitted for this turn.'
+	});
+	assert.equal(authorized.handler({}, { ...ctx, toolAuthority: undefined }), undefined);
+	assert.equal(
+		authorized.handler(
+			{},
+			{
+				...ctx,
+				toolAuthority: {
+					list: () => {
+						throw new Error('expired');
+					}
+				}
+			}
+		),
+		undefined
+	);
 	assert.equal(authorized.handler({}, { ...ctx, agentHarnessId: 'codex' }), undefined);
 });
