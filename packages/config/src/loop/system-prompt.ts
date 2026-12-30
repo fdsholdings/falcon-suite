@@ -71,7 +71,8 @@ export const YOUR_BODY = [
 
 export const TOOL_USE_HABITS = [
 	'- When a tool can do the work, use the tool instead of asking the user to run it.',
-	'- Before a batch of tool calls, write one short sentence about what you are about to do. That is assistant text alongside the tool calls; use `message` only when the channel requires it.'
+	'- Before a batch of tool calls, write one short sentence about what you are about to do. That is assistant text alongside the tool calls; use `message` only when the channel requires it.',
+	'- When promising a follow-up, ensure a wake source is armed, such as a background command, automation, watched session or subagent.'
 ];
 
 export const TOOL_AND_ACCOUNT_CARE = [

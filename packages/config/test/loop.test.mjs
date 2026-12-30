@@ -145,7 +145,7 @@ test('same inputs produce the same system prompt bytes across two turns with dif
 	});
 	assert.equal(first.systemPrompt, second.systemPrompt);
 	assert.notEqual(first.prependContext, second.prependContext);
-	assert.equal(first.version, '2026.12.22.preview1');
+	assert.equal(first.version, '2026.12.22.preview2');
 	assert.deepEqual(first.tools, []);
 });
 
@@ -155,7 +155,7 @@ test('buildTurnSnapshot copies admitted tools, derives their Interaction blocks,
 	assert.deepEqual(out.tools, tools);
 	assert.ok(out.systemPrompt.includes('Use show_widget when a visual helps.'));
 	assert.ok(!out.systemPrompt.includes('Use ask_user'));
-	assert.equal(out.version, '2026.12.22.preview1');
+	assert.equal(out.version, '2026.12.22.preview2');
 });
 
 test('OpenClaw post-render blocks stay out of the plugin prompt and are named as context', () => {
