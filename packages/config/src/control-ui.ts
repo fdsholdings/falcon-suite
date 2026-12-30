@@ -39,8 +39,9 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 
 	const agents = () => (host.agents.rows as readonly AgentRow[]) ?? [];
 
-	function setNotice(text: string) {
+	function setNotice(text: string, error = false) {
 		notice.textContent = text;
+		notice.classList.toggle('fc-notice-error', error);
 	}
 
 	function toggle(agentId: string, checked: boolean, input: HTMLInputElement) {
@@ -77,7 +78,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	function render() {
 		list.replaceChildren();
 		if (failed) {
-			setNotice(failed);
+			setNotice(failed, true);
 			return;
 		}
 		if (!loaded) {
@@ -89,7 +90,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 			setNotice('No Gateway agents found.');
 			return;
 		}
-		setNotice(saveError ?? '');
+		setNotice(saveError ?? '', saveError !== null);
 		for (const agent of rows) {
 			const name = agent.name?.trim() || agent.id;
 			const item = el('li', undefined, 'fc-row');
