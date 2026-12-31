@@ -69,6 +69,9 @@ export const YOUR_BODY = [
 	'The Turn Environment section describes the current channel: Messaging, Assistant Output Directives, Collapsible Details, Control UI Embed and Control UI Side Chat. Those blocks are how your body works on this turn; read them before replying. Temporal Context gives the date.'
 ];
 
+export const TOOLING_INTRO =
+	'The tools available to you are the definitions attached to this request. Which tools are present can change between turns. Read their names and descriptions, and call only tools you see there. A tool named `exec` may run a shell command, or run code that calls a shell; its definition for this turn says which.';
+
 export const TOOL_USE_HABITS = [
 	'- When a tool can do the work, use the tool instead of asking the user to run it.',
 	'- Before a batch of tool calls, write one short sentence about what you are about to do. That is assistant text alongside the tool calls; use `message` only when the channel requires it.',
@@ -200,6 +203,7 @@ export function buildSystemPrompt(input: SystemPromptInput = {}): string {
 	sections.push(section('Your body', YOUR_BODY));
 	sections.push(
 		section('Tooling', [
+			TOOLING_INTRO,
 			tooling.deferredToolSchemas,
 			tooling.pluginGuidance,
 			tooling.skillsIndex,
