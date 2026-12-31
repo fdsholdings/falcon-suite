@@ -129,6 +129,18 @@ test('Interaction usage blocks render only for admitted tools', () => {
 		buildInteraction({ interactionTools: ['dismiss_task'] }),
 		'dismiss_task withdraws a pending suggested task.'
 	);
+	assert.equal(
+		buildInteraction({ interactionTools: ['suggest_task', 'dismiss_task'] }).split(
+			'dismiss_task withdraws'
+		).length - 1,
+		1
+	);
+	const emptySnapshot = buildTurnSnapshot({
+		...FIXTURE,
+		admittedTools: [],
+		interactionTools: ['screen']
+	});
+	assert.ok(!emptySnapshot.systemPrompt.includes('## Interaction'));
 	const prompt = buildSystemPrompt({ ...FIXTURE, interactionTools: ['ask_user', 'progress_card'] });
 	assert.ok(prompt.includes('## Interaction'));
 	assert.ok(!prompt.includes('Use show_widget when a visual helps.'));

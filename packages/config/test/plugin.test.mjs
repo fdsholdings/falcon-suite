@@ -387,4 +387,18 @@ test('authorized hook renders Interaction usage only for admitted tools', async 
 	assert.ok(!result.appendContext.includes('screen'));
 	assert.ok(!result.appendContext.includes('portal_show'));
 	assert.ok(!result.appendContext.includes('Async questions'));
+	assert.equal((result.appendContext.match(/## Tooling/g) ?? []).length, 1);
+	assert.equal((result.appendContext.match(/## Interaction/g) ?? []).length, 1);
+	const padded = authorized.handler(
+		{},
+		{
+			agentId: 'alpha',
+			sessionKey: 'agent:alpha:main',
+			workspaceDir: ws,
+			toolAuthority: { list: () => [' challenge ', 'portal', 'portal'] }
+		}
+	);
+	assert.ok(padded.appendContext.includes('`challenge`'));
+	assert.ok(padded.appendContext.includes('portal exposes a local development server.'));
+	assert.ok(!padded.appendContext.includes('portal_show'));
 });

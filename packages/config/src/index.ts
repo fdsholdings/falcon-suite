@@ -206,8 +206,9 @@ const plugin = defineFeaturePlugin({
 					return;
 				}
 				if (!names) return;
-				const tooling = buildToolingContext({ toolNames: names });
-				const interaction = buildInteractionSection({ interactionTools: names });
+				const normalized = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+				const tooling = buildToolingContext({ toolNames: normalized });
+				const interaction = buildInteractionSection({ interactionTools: normalized });
 				const appendContext = [tooling, interaction].filter(Boolean).join('\n\n');
 				return appendContext ? { appendContext } : undefined;
 			},

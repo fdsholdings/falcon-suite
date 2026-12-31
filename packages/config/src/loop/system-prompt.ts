@@ -86,7 +86,7 @@ export const INTERACTION_INTRO =
 
 export const INTERACTION_BLOCKS: Readonly<Record<string, string>> = {
 	ask_user:
-		'Use ask_user for a decision only the user can answer or a manual step only they can perform; put the recommended option first; use requiredAction for a human-only step. With no question tool, ask in plain text.',
+		'Use ask_user for a decision only the user can answer or a manual step only they can perform; put the recommended option first; use requiredAction for a human-only step.',
 	async_questions: 'Async questions can be non-blocking; their answers arrive as chat messages.',
 	progress_card:
 		'Use progress_card for substantial work with at least two meaningful sequential steps. Each call replaces the card. Put blockers, resume conditions or a short summary in markdown.',
@@ -115,6 +115,7 @@ export function drawInteractionBlock(toolId: string, input: InteractionInput = {
 		return INTERACTION_BLOCKS.async_questions;
 	}
 	if (!tools.has(toolId)) return null;
+	if (toolId === 'dismiss_task' && tools.has('suggest_task')) return null;
 	if (toolId === 'portal' && tools.has('screen'))
 		return `${INTERACTION_BLOCKS.portal} Show it with screen(action="portal_show").`;
 	if (toolId === 'suggest_task' && tools.has('dismiss_task'))
@@ -224,8 +225,7 @@ export function buildSystemPrompt(input: SystemPromptInput = {}): string {
 		])
 	);
 	sections.push(section('Tool and Account Care', [TOOL_AND_ACCOUNT_CARE.join('\n')]));
-	const interaction = buildInteraction(input);
-	sections.push(interaction ? section('Interaction', [INTERACTION_INTRO, interaction]) : '');
+	sections.push(buildInteractionSection(input));
 	sections.push(runtimeFacts(input.runtimeFacts));
 
 	return sections.filter((s) => s.length > 0).join('\n\n');

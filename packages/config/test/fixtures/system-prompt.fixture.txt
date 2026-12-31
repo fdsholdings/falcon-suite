@@ -66,7 +66,7 @@ MECHANICS body
 
 Each block below tells you how to use one part of your body. It appears only when that part is present.
 
-Use ask_user for a decision only the user can answer or a manual step only they can perform; put the recommended option first; use requiredAction for a human-only step. With no question tool, ask in plain text.
+Use ask_user for a decision only the user can answer or a manual step only they can perform; put the recommended option first; use requiredAction for a human-only step.
 
 Use progress_card for substantial work with at least two meaningful sequential steps. Each call replaces the card. Put blockers, resume conditions or a short summary in markdown.
 
