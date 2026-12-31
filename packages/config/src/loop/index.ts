@@ -5,6 +5,7 @@ import { buildTools, buildToolGuidance, type ToolDefinition } from './tools.js';
 
 export {
 	buildInteraction,
+	buildInteractionSection,
 	drawInteractionBlock,
 	buildSystemPrompt,
 	INTERACTION_BLOCKS,
@@ -39,7 +40,12 @@ export function buildTurnSnapshot(input: TurnSnapshotInput = {}): LoopOutput {
 	const admittedIds = tools
 		.map((tool) => (typeof tool.name === 'string' ? tool.name : ''))
 		.filter(Boolean);
-	const interactionTools = input.interactionTools ?? admittedIds;
+	const interactionTools =
+		input.admittedTools !== undefined
+			? input.interactionTools
+				? admittedIds.filter((id) => input.interactionTools!.includes(id))
+				: admittedIds
+			: (input.interactionTools ?? admittedIds);
 	return {
 		systemPrompt: buildSystemPrompt({ ...input, interactionTools }),
 		prependContext: input.prependContext ? buildPrependContext(input.prependContext) : '',

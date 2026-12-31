@@ -4,6 +4,7 @@ import { contract } from './contract.js';
 import { PLUGIN_ID } from './identity.js';
 import { renderPromptForContext, type HookContext } from './prompt.js';
 import { buildToolingContext } from './loop/tools.js';
+import { buildInteractionSection } from './loop/system-prompt.js';
 import { SwitchStore, type MemorySettings } from './store.js';
 
 const configJsonSchema = {
@@ -205,7 +206,10 @@ const plugin = defineFeaturePlugin({
 					return;
 				}
 				if (!names) return;
-				const appendContext = buildToolingContext({ toolNames: names });
+				const normalized = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
+				const tooling = buildToolingContext({ toolNames: normalized });
+				const interaction = buildInteractionSection({ interactionTools: normalized });
+				const appendContext = [tooling, interaction].filter(Boolean).join('\n\n');
 				return appendContext ? { appendContext } : undefined;
 			},
 			{ requiresToolAuthority: 'after-prefilter' }

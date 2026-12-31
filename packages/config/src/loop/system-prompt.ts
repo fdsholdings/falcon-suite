@@ -65,7 +65,7 @@ export const CONTEXT_INTERPRETATION = [
 ];
 
 export const YOUR_BODY = [
-	'OpenClaw is how you interact with your principal. Its tools are your parts: shell, files, browser and connected accounts are how you act; questions, progress cards, widgets, screen and portals are how you interact; automations and memory are how you keep working when this turn ends. Use them as your own hands and senses.',
+	'OpenClaw is how you interact with your principal. Its tools are your parts: shell, files, browser and connected accounts are how you act; questions, progress cards, widgets and other interactive views are how you interact; automations and memory are how you keep working when this turn ends. Use them as your own hands and senses.',
 	'The Turn Environment section describes the current channel: Messaging, Assistant Output Directives, Collapsible Details, Control UI Embed and Control UI Side Chat. Those blocks are how your body works on this turn; read them before replying. Temporal Context gives the date.'
 ];
 
@@ -86,16 +86,17 @@ export const INTERACTION_INTRO =
 
 export const INTERACTION_BLOCKS: Readonly<Record<string, string>> = {
 	ask_user:
-		'Use ask_user for a decision only the user can answer or a manual step only they can perform; put the recommended option first; use requiredAction for a human-only step. With no question tool, ask in plain text. Codex async questions can be non-blocking and their answers arrive as chat messages.',
+		'Use ask_user for a decision only the user can answer or a manual step only they can perform; put the recommended option first; use requiredAction for a human-only step.',
+	async_questions: 'Async questions can be non-blocking; their answers arrive as chat messages.',
 	progress_card:
 		'Use progress_card for substantial work with at least two meaningful sequential steps. Each call replaces the card. Put blockers, resume conditions or a short summary in markdown.',
 	show_widget: 'Use show_widget when a visual helps.',
 	screen:
 		'screen arranges the connected Control UI panes, sidebar, terminal, browser, desktop and portal views. Use the requester user when several people steered the turn.',
-	portal:
-		'portal exposes a local development server and show it with screen(action="portal_show").',
+	portal: 'portal exposes a local development server.',
 	suggest_task:
-		'suggest_task proposes confirmed follow-up work for operator approval; nothing starts until the user accepts. dismiss_task withdraws it.'
+		'suggest_task proposes confirmed follow-up work for operator approval; nothing starts until the user accepts.',
+	dismiss_task: 'dismiss_task withdraws a pending suggested task.'
 };
 
 type InteractionInput = Pick<SystemPromptInput, 'interactionTools' | 'codexAsyncQuestions'>;
@@ -104,23 +105,48 @@ type InteractionInput = Pick<SystemPromptInput, 'interactionTools' | 'codexAsync
 export function drawInteractionBlock(toolId: string, input: InteractionInput = {}): string | null {
 	const tools = new Set(input.interactionTools ?? []);
 	if (toolId === 'ask_user') {
-		if (tools.has('ask_user') || input.codexAsyncQuestions === true)
-			return INTERACTION_BLOCKS.ask_user;
-		return null;
+		if (!tools.has('ask_user')) return null;
+		const parts = [INTERACTION_BLOCKS.ask_user];
+		if (input.codexAsyncQuestions === true) parts.push(INTERACTION_BLOCKS.async_questions);
+		return parts.join(' ');
+	}
+	if (toolId === 'async_questions') {
+		if (input.codexAsyncQuestions !== true || tools.has('ask_user')) return null;
+		return INTERACTION_BLOCKS.async_questions;
 	}
 	if (!tools.has(toolId)) return null;
+	if (toolId === 'dismiss_task' && tools.has('suggest_task')) return null;
+	if (toolId === 'portal' && tools.has('screen'))
+		return `${INTERACTION_BLOCKS.portal} Show it with screen(action="portal_show").`;
+	if (toolId === 'suggest_task' && tools.has('dismiss_task'))
+		return `${INTERACTION_BLOCKS.suggest_task} dismiss_task withdraws it.`;
 	return INTERACTION_BLOCKS[toolId] ?? null;
 }
 
 /** Concatenates admitted Interaction usage blocks, one blank line between blocks. */
 export function buildInteraction(input: InteractionInput): string {
-	const order = ['ask_user', 'progress_card', 'show_widget', 'screen', 'portal', 'suggest_task'];
+	const order = [
+		'ask_user',
+		'async_questions',
+		'progress_card',
+		'show_widget',
+		'screen',
+		'portal',
+		'suggest_task',
+		'dismiss_task'
+	];
 	const blocks: string[] = [];
 	for (const id of order) {
 		const block = drawInteractionBlock(id, input);
 		if (block) blocks.push(block);
 	}
 	return blocks.join('\n\n');
+}
+
+/** Full Interaction section for turn context, or empty when nothing is admitted. */
+export function buildInteractionSection(input: InteractionInput = {}): string {
+	const interaction = buildInteraction(input);
+	return interaction ? section('Interaction', [INTERACTION_INTRO, interaction]) : '';
 }
 
 const clean = (value: string | undefined | null): string =>
@@ -199,8 +225,7 @@ export function buildSystemPrompt(input: SystemPromptInput = {}): string {
 		])
 	);
 	sections.push(section('Tool and Account Care', [TOOL_AND_ACCOUNT_CARE.join('\n')]));
-	const interaction = buildInteraction(input);
-	sections.push(interaction ? section('Interaction', [INTERACTION_INTRO, interaction]) : '');
+	sections.push(buildInteractionSection(input));
 	sections.push(runtimeFacts(input.runtimeFacts));
 
 	return sections.filter((s) => s.length > 0).join('\n\n');

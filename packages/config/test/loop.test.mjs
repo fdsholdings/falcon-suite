@@ -106,10 +106,41 @@ test('Interaction usage blocks render only for admitted tools', () => {
 	const withAsk = buildInteraction({ interactionTools: ['ask_user'] });
 	assert.ok(withAsk.includes('Use ask_user for a decision only the user can answer'));
 	assert.ok(!withAsk.includes('progress_card'));
+	assert.ok(!withAsk.includes('Async questions'));
+	const asyncOnly = buildInteraction({ codexAsyncQuestions: true });
 	assert.equal(
-		buildInteraction({ codexAsyncQuestions: true }),
-		buildInteraction({ interactionTools: ['ask_user'] })
+		asyncOnly,
+		'Async questions can be non-blocking; their answers arrive as chat messages.'
 	);
+	const both = buildInteraction({ interactionTools: ['ask_user'], codexAsyncQuestions: true });
+	assert.ok(both.includes('Use ask_user') && both.includes('Async questions'));
+	const portalOnly = buildInteraction({ interactionTools: ['portal'] });
+	assert.ok(portalOnly.includes('portal exposes a local development server.'));
+	assert.ok(!portalOnly.includes('screen('));
+	const portalAndScreen = buildInteraction({ interactionTools: ['portal', 'screen'] });
+	assert.ok(portalAndScreen.includes('screen(action="portal_show")'));
+	const suggestOnly = buildInteraction({ interactionTools: ['suggest_task'] });
+	assert.ok(!suggestOnly.includes('dismiss_task'));
+	const suggestAndDismiss = buildInteraction({
+		interactionTools: ['suggest_task', 'dismiss_task']
+	});
+	assert.ok(suggestAndDismiss.includes('dismiss_task withdraws it.'));
+	assert.equal(
+		buildInteraction({ interactionTools: ['dismiss_task'] }),
+		'dismiss_task withdraws a pending suggested task.'
+	);
+	assert.equal(
+		buildInteraction({ interactionTools: ['suggest_task', 'dismiss_task'] }).split(
+			'dismiss_task withdraws'
+		).length - 1,
+		1
+	);
+	const emptySnapshot = buildTurnSnapshot({
+		...FIXTURE,
+		admittedTools: [],
+		interactionTools: ['screen']
+	});
+	assert.ok(!emptySnapshot.systemPrompt.includes('## Interaction'));
 	const prompt = buildSystemPrompt({ ...FIXTURE, interactionTools: ['ask_user', 'progress_card'] });
 	assert.ok(prompt.includes('## Interaction'));
 	assert.ok(!prompt.includes('Use show_widget when a visual helps.'));
@@ -145,7 +176,7 @@ test('same inputs produce the same system prompt bytes across two turns with dif
 	});
 	assert.equal(first.systemPrompt, second.systemPrompt);
 	assert.notEqual(first.prependContext, second.prependContext);
-	assert.equal(first.version, '2026.12.22.preview3');
+	assert.equal(first.version, '2026.12.22.preview4');
 	assert.deepEqual(first.tools, []);
 });
 
@@ -155,7 +186,7 @@ test('buildTurnSnapshot copies admitted tools, derives their Interaction blocks,
 	assert.deepEqual(out.tools, tools);
 	assert.ok(out.systemPrompt.includes('Use show_widget when a visual helps.'));
 	assert.ok(!out.systemPrompt.includes('Use ask_user'));
-	assert.equal(out.version, '2026.12.22.preview3');
+	assert.equal(out.version, '2026.12.22.preview4');
 });
 
 test('OpenClaw post-render blocks stay out of the plugin prompt and are named as context', () => {

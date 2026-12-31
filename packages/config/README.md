@@ -7,7 +7,7 @@ OpenClaw plugin `fredbot-config` that lets you choose which Gateway agents use t
 - **Off:** the plugin returns nothing, so OpenClaw's stock system prompt applies.
 - Switch state and memory choices are saved per agent in the plugin's state directory (`fredbot-config/switches.json`) and survive restarts.
 
-The prompt is produced by the **Fredbot Agent Loop** (version `2026.12.22.preview3`, anchored to the OpenClaw Gateway release). Pure functions in `src/loop/` render the system prompt and per-turn time block from caller-supplied inputs; `src/prompt.ts` reads the agent workspace and turns `before_prompt_build` context into those inputs.
+The prompt is produced by the **Fredbot Agent Loop** (version `2026.12.22.preview4`, anchored to the OpenClaw Gateway release). Pure functions in `src/loop/` render the system prompt and per-turn time block from caller-supplied inputs; `src/prompt.ts` reads the agent workspace and turns `before_prompt_build` context into those inputs.
 
 v1 supports the **embedded OpenClaw path only**. CLI, native Codex and ACP stay stock-only for now and are left to OpenClaw.
 
@@ -31,7 +31,7 @@ On enable, Fredbot Config records the agent's prior `agents.entries.<id>.context
 
 ## Placeholders available in v1
 
-OpenClaw's ordinary `before_prompt_build` hook cannot see final admitted tools, skill indexes, MCP server instructions, plugin tool guidance, project memory or session working-directory overrides. When the host exposes finalized tool names to the authorized prompt hook, Fredbot adds a short per-turn Tooling inventory to the turn context: the admitted identifiers, or an explicit no-tools line when the host reports an empty set. Invocation mechanics come from the current tool definitions. Hosts without `list()` get no inventory, and the current host does not distinguish embedded from CLI turns in this hook, so enabled CLI turns may also receive it. Interaction usage blocks render from admitted tool ids supplied to the loop; production does not supply them yet.
+OpenClaw's ordinary `before_prompt_build` hook cannot see final admitted tools, skill indexes, MCP server instructions, plugin tool guidance, project memory or session working-directory overrides. When the host exposes finalized tool names to the authorized prompt hook, Fredbot adds a short per-turn Tooling inventory to the turn context: the admitted identifiers, or an explicit no-tools line when the host reports an empty set. Invocation mechanics come from the current tool definitions. Hosts without `list()` get no inventory, and the current host does not distinguish embedded from CLI turns in this hook, so enabled CLI turns may also receive it. Interaction usage blocks render from the same finalized admitted ids, with companion references gated independently (portal/screen, suggest_task/dismiss_task, ask_user/async). Production renders them in the authorized turn context beside Tooling.
 
 On the Codex harness OpenClaw may also deliver AGENTS.md and request-local personal files itself. v1 leaves non-embedded harnesses on OpenClaw's stock prompt.
 

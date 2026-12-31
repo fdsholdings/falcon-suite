@@ -363,3 +363,42 @@ test('authorized hook advertises exact finalized tool names and leaves disabled 
 	);
 	assert.equal(authorized.handler({}, { ...ctx, agentHarnessId: 'codex' }), undefined);
 });
+
+test('authorized hook renders Interaction usage only for admitted tools', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = workspace();
+	const { hooks, actions } = loadPlugin(stateDir);
+	const authorized = hooks
+		.get('before_prompt_build')
+		.find((entry) => entry.options?.requiresToolAuthority);
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	const result = authorized.handler(
+		{},
+		{
+			agentId: 'alpha',
+			sessionKey: 'agent:alpha:main',
+			workspaceDir: ws,
+			toolAuthority: { list: () => ['ask_user', 'progress_card'] }
+		}
+	);
+	assert.ok(result.appendContext.includes('## Interaction'));
+	assert.ok(result.appendContext.includes('Use ask_user'));
+	assert.ok(result.appendContext.includes('Use progress_card'));
+	assert.ok(!result.appendContext.includes('screen'));
+	assert.ok(!result.appendContext.includes('portal_show'));
+	assert.ok(!result.appendContext.includes('Async questions'));
+	assert.equal((result.appendContext.match(/## Tooling/g) ?? []).length, 1);
+	assert.equal((result.appendContext.match(/## Interaction/g) ?? []).length, 1);
+	const padded = authorized.handler(
+		{},
+		{
+			agentId: 'alpha',
+			sessionKey: 'agent:alpha:main',
+			workspaceDir: ws,
+			toolAuthority: { list: () => [' challenge ', 'portal', 'portal'] }
+		}
+	);
+	assert.ok(padded.appendContext.includes('`challenge`'));
+	assert.ok(padded.appendContext.includes('portal exposes a local development server.'));
+	assert.ok(!padded.appendContext.includes('portal_show'));
+});
