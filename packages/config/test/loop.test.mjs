@@ -5,6 +5,7 @@ import {
 	buildPrependContext,
 	buildInteraction,
 	buildTurnSnapshot,
+	buildToolingContext,
 	renderWorkspaceFile
 } from '../dist/loop/index.js';
 
@@ -176,7 +177,7 @@ test('same inputs produce the same system prompt bytes across two turns with dif
 	});
 	assert.equal(first.systemPrompt, second.systemPrompt);
 	assert.notEqual(first.prependContext, second.prependContext);
-	assert.equal(first.version, '2026.12.22.preview4');
+	assert.equal(first.version, '2026.12.22.preview5');
 	assert.deepEqual(first.tools, []);
 });
 
@@ -186,7 +187,7 @@ test('buildTurnSnapshot copies admitted tools, derives their Interaction blocks,
 	assert.deepEqual(out.tools, tools);
 	assert.ok(out.systemPrompt.includes('Use show_widget when a visual helps.'));
 	assert.ok(!out.systemPrompt.includes('Use ask_user'));
-	assert.equal(out.version, '2026.12.22.preview4');
+	assert.equal(out.version, '2026.12.22.preview5');
 });
 
 test('OpenClaw post-render blocks stay out of the plugin prompt and are named as context', () => {
@@ -217,4 +218,36 @@ test('renderWorkspaceFile keeps short files whole and marks a cut file once at t
 		1
 	);
 	assert.equal(cut.split('xxxxxxxxxx').length - 1, 1);
+});
+
+test('tooling projection is used only when complete and matches admitted names', () => {
+	const projection = {
+		version: 1,
+		routes: [
+			{
+				id: 'exec',
+				kind: 'code-mode',
+				invocation: 'await tools.shell({ command: "x" })',
+				purpose: 'Run shell commands'
+			},
+			{ id: 'read', kind: 'direct', invocation: 'read' }
+		],
+		mechanics: 'MECH',
+		deferredToolSchemas: 'DIRECTORY'
+	};
+	const text = buildToolingContext({ toolNames: ['exec', 'read'], projection });
+	assert.ok(text.includes('Tools admitted for this turn:'));
+	assert.ok(text.includes('Code Mode: `await tools.shell({ command: "x" })`.'));
+	assert.ok(text.includes('MECH'));
+	assert.ok(text.includes('DIRECTORY'));
+	const fallback = buildToolingContext({
+		toolNames: ['exec', 'read'],
+		projection: { ...projection, routes: [projection.routes[0]] }
+	});
+	assert.ok(fallback.includes('Tool identifiers admitted for this turn: `exec`, `read`.'));
+	const badMechanics = buildToolingContext({
+		toolNames: ['exec', 'read'],
+		projection: { ...projection, mechanics: [] }
+	});
+	assert.ok(badMechanics.includes('Tool identifiers admitted'));
 });

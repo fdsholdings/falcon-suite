@@ -402,3 +402,28 @@ test('authorized hook renders Interaction usage only for admitted tools', async 
 	assert.ok(padded.appendContext.includes('portal exposes a local development server.'));
 	assert.ok(!padded.appendContext.includes('portal_show'));
 });
+
+test('authorized hook uses a valid host projection and falls back on malformed input', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = workspace();
+	const { hooks, actions } = loadPlugin(stateDir);
+	const authorized = hooks
+		.get('before_prompt_build')
+		.find((entry) => entry.options?.requiresToolAuthority);
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	const base = { agentId: 'alpha', sessionKey: 'agent:alpha:main', workspaceDir: ws };
+	const projection = {
+		version: 1,
+		routes: [{ id: 'exec', kind: 'code-mode', invocation: 'await tools.shell({ command: "x" })' }]
+	};
+	const good = authorized.handler(
+		{},
+		{ ...base, toolAuthority: { list: () => ['exec'], promptProjection: () => projection } }
+	);
+	assert.ok(good.appendContext.includes('Tools admitted for this turn:'));
+	const bad = authorized.handler(
+		{},
+		{ ...base, toolAuthority: { list: () => ['exec', 'read'], promptProjection: () => projection } }
+	);
+	assert.ok(bad.appendContext.includes('Tool identifiers admitted for this turn: `exec`, `read`.'));
+});

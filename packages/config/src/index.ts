@@ -3,7 +3,8 @@ import { defineFeaturePlugin } from 'openclaw/plugin-sdk/feature-plugin';
 import { contract } from './contract.js';
 import { PLUGIN_ID } from './identity.js';
 import { renderPromptForContext, type HookContext } from './prompt.js';
-import { buildToolingContext } from './loop/tools.js';
+import { buildToolingContext, validateToolingProjection } from './loop/tools.js';
+import type { ToolingProjectionV1 } from './loop/tools.js';
 import { buildInteractionSection } from './loop/system-prompt.js';
 import { SwitchStore, type MemorySettings } from './store.js';
 
@@ -198,7 +199,12 @@ const plugin = defineFeaturePlugin({
 				const harness = ctx.agentHarnessId;
 				if (typeof harness === 'string' && harness && harness !== 'openclaw') return;
 				const authority = ctx.toolAuthority as
-					{ list?: () => readonly string[]; assertActive?: () => void } | undefined;
+					| {
+							list?: () => readonly string[];
+							promptProjection?: () => ToolingProjectionV1 | undefined;
+							assertActive?: () => void;
+					  }
+					| undefined;
 				let names: readonly string[] | undefined;
 				try {
 					names = authority?.list?.();
@@ -207,7 +213,13 @@ const plugin = defineFeaturePlugin({
 				}
 				if (!names) return;
 				const normalized = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
-				const tooling = buildToolingContext({ toolNames: normalized });
+				let projection: ToolingProjectionV1 | undefined;
+				try {
+					projection = validateToolingProjection(authority?.promptProjection?.(), normalized);
+				} catch {
+					projection = undefined;
+				}
+				const tooling = buildToolingContext({ toolNames: normalized, projection });
 				const interaction = buildInteractionSection({ interactionTools: normalized });
 				const appendContext = [tooling, interaction].filter(Boolean).join('\n\n');
 				return appendContext ? { appendContext } : undefined;
