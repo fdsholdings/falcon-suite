@@ -12,15 +12,15 @@ OpenClaw builds the request. Fredbot Config cannot change every part of it, and 
 
 For a turn, the Agent Loop returns named outputs. Each output maps to one part of the request.
 
-| Output                                                                        | What it fills                              | Can we replace it?                | Function                      |
-| ----------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- | ----------------------------- |
-| `systemPrompt`                                                                | System message in `messages`               | Yes, via `before_prompt_build`    | `buildSystemPrompt(input)`    |
-| `appendContext`                                                               | Text placed after the user message         | Yes, per-turn hook                | `buildCurrentTimeLine(input)` |
-| `tools`                                                                       | Top-level `tools` array                    | Yes, via tool policy/registration | `buildTools(input)`           |
-| `toolGuidance`                                                                | Per-tool guidance inside the system prompt | Yes                               | `buildToolGuidance(input)`    |
-| Turn Environment                                                              | Messaging, output directives, UI blocks    | No; OpenClaw generates            | read-only input               |
-| Conversation Behavior, Temporal Context, active subagent/media/account blocks | Per-turn user-role context                 | No; OpenClaw generates            | read-only input               |
-| Post-render blocks                                                            | Workspace permissions, model identity      | No; OpenClaw appends              | read-only input               |
+| Output                                                                        | What it fills                              | Can we replace it?                | Function                    |
+| ----------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- | --------------------------- |
+| `systemPrompt`                                                                | System message in `messages`               | Yes, via `before_prompt_build`    | `buildSystemPrompt(input)`  |
+| `appendContext`                                                               | Text placed after the user message         | Yes, per-turn hook                | `buildAppendContext(input)` |
+| `tools`                                                                       | Top-level `tools` array                    | Yes, via tool policy/registration | `buildTools(input)`         |
+| `toolGuidance`                                                                | Per-tool guidance inside the system prompt | Yes                               | `buildToolGuidance(input)`  |
+| Turn Environment                                                              | Messaging, output directives, UI blocks    | No; OpenClaw generates            | read-only input             |
+| Conversation Behavior, Temporal Context, active subagent/media/account blocks | Per-turn user-role context                 | No; OpenClaw generates            | read-only input             |
+| Post-render blocks                                                            | Workspace permissions, model identity      | No; OpenClaw appends              | read-only input             |
 
 Verified for Marin: OpenAI-compatible `openai-completions`, so `systemPrompt` is the first system message in `messages` and tools are the top-level `tools` array. One copy, no duplication.
 
@@ -34,9 +34,13 @@ Renders the full Fredbot Config system prompt from the template and the Placehol
 
 Sections in fixed order: standing instructions, Persona, Workspace preferences, Personal instructions, Memory, Context Interpretation, Workspace, Your body, Tooling, Tool Use, Tool and Account Care, Interaction, Runtime facts.
 
+### `buildAppendContext(input) → string`
+
+Renders the per-turn block appended after the user message. Composes the Current time line, Tooling inventory, and Interaction section in that order from whatever inputs are available: the ordinary hook supplies the time, and the authorized hook supplies tooling and Interaction.
+
 ### `buildCurrentTimeLine(input) → string`
 
-Renders the per-turn time line. Inserts `LOCAL_DATETIME`, `TIME_ZONE`, `DAY_OF_WEEK` from the caller-supplied clock and profile. It ships through `appendContext` after the user message; nothing here enters `buildSystemPrompt`, so the cached system prefix stays intact.
+Renders the Current time line. Inserts `LOCAL_DATETIME`, `TIME_ZONE`, `DAY_OF_WEEK` from the caller-supplied clock and profile. It is one section of `buildAppendContext`; nothing here enters `buildSystemPrompt`, so the cached system prefix stays intact.
 
 ### `buildTools(input) → ToolDefinition[]`
 

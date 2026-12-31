@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildCurrentTimeLine } from './loop/time.js';
+import { buildAppendContext } from './loop/append-context.js';
 import { buildSystemPrompt, type SystemPromptInput } from './loop/system-prompt.js';
 import { DEFAULT_MAX_FILE_CHARS, renderWorkspaceFile } from './loop/workspace.js';
 import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from './store.js';
@@ -138,9 +138,11 @@ export function renderPromptForContext(
 	const timeZone = options.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 	return {
 		systemPrompt: buildSystemPrompt(input),
-		appendContext: buildCurrentTimeLine({
-			now: options.now ?? new Date(),
-			timeZone
+		appendContext: buildAppendContext({
+			currentTime: {
+				now: options.now ?? new Date(),
+				timeZone
+			}
 		})
 	};
 }

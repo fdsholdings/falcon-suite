@@ -1,5 +1,5 @@
 import { AGENT_LOOP_VERSION } from '../identity.js';
-import { buildCurrentTimeLine, type CurrentTimeInput } from './time.js';
+import { buildAppendContext, type AppendContextInput } from './append-context.js';
 import { buildSystemPrompt, type SystemPromptInput } from './system-prompt.js';
 import { buildTools, buildToolGuidance, type ToolDefinition } from './tools.js';
 
@@ -11,15 +11,17 @@ export {
 	INTERACTION_BLOCKS,
 	STANDING_LINE
 } from './system-prompt.js';
+export { buildAppendContext } from './append-context.js';
 export { buildCurrentTimeLine } from './time.js';
 export { renderWorkspaceFile, truncationMarker, DEFAULT_MAX_FILE_CHARS } from './workspace.js';
 export { buildTools, buildToolGuidance, buildToolingContext } from './tools.js';
 export type { SystemPromptInput } from './system-prompt.js';
+export type { AppendContextInput } from './append-context.js';
 export type { CurrentTimeInput } from './time.js';
 export type { ToolDefinition } from './tools.js';
 
 export type TurnSnapshotInput = SystemPromptInput & {
-	appendContext?: CurrentTimeInput;
+	appendContext?: AppendContextInput;
 	admittedTools?: readonly ToolDefinition[];
 };
 
@@ -48,7 +50,7 @@ export function buildTurnSnapshot(input: TurnSnapshotInput = {}): LoopOutput {
 			: (input.interactionTools ?? admittedIds);
 	return {
 		systemPrompt: buildSystemPrompt({ ...input, interactionTools }),
-		appendContext: input.appendContext ? buildCurrentTimeLine(input.appendContext) : '',
+		appendContext: buildAppendContext(input.appendContext),
 		tools,
 		toolGuidance: buildToolGuidance({
 			pluginGuidance: input.tooling?.pluginGuidance

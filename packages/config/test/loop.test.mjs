@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+	buildAppendContext,
 	buildSystemPrompt,
 	buildCurrentTimeLine,
 	buildInteraction,
@@ -156,14 +157,34 @@ test('current-time line is per-turn appendContext, outside the system prompt', (
 	assert.ok(!prompt.includes('America/Chicago'));
 });
 
+test('buildAppendContext orders Current time, Tooling, and Interaction', () => {
+	const out = buildAppendContext({
+		currentTime: { now: new Date('2026-12-30T02:28:00Z'), timeZone: 'America/Chicago' },
+		toolNames: ['exec', 'ask_user']
+	});
+	const timeAt = out.indexOf(
+		'Current time: Tuesday, December 29, 2026 at 8:28 PM (America/Chicago)'
+	);
+	const toolingAt = out.indexOf('## Tooling');
+	const interactionAt = out.indexOf('## Interaction');
+	assert.ok(timeAt >= 0);
+	assert.ok(toolingAt > timeAt);
+	assert.ok(interactionAt > toolingAt);
+	assert.ok(out.includes('`exec`, `ask_user`'));
+});
+
 test('same inputs produce the same system prompt bytes across two turns with different times', () => {
 	const first = buildTurnSnapshot({
 		...FIXTURE,
-		appendContext: { now: new Date('2026-12-30T02:00:00Z'), timeZone: 'America/Chicago' }
+		appendContext: {
+			currentTime: { now: new Date('2026-12-30T02:00:00Z'), timeZone: 'America/Chicago' }
+		}
 	});
 	const second = buildTurnSnapshot({
 		...FIXTURE,
-		appendContext: { now: new Date('2026-12-30T03:15:00Z'), timeZone: 'America/Chicago' }
+		appendContext: {
+			currentTime: { now: new Date('2026-12-30T03:15:00Z'), timeZone: 'America/Chicago' }
+		}
 	});
 	assert.equal(first.systemPrompt, second.systemPrompt);
 	assert.notEqual(first.appendContext, second.appendContext);
