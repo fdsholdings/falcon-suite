@@ -117,6 +117,51 @@ async function syncContextInjection(
 	store.setContextInjectionPrior(agentId, undefined);
 }
 
+type RuntimeAgentProjectApi = {
+	agent?: {
+		resolveAgentWorkspaceDir?: (cfg: unknown, agentId: string) => unknown;
+		session?: {
+			getSessionEntryAsync?: (params: {
+				agentId?: string;
+				sessionKey?: string;
+			}) => Promise<{ projectId?: unknown } | undefined>;
+		};
+	};
+	config?: { current?: () => unknown };
+};
+
+async function resolveSessionProjectId(
+	api: unknown,
+	ctx: { agentId?: string; sessionKey?: string }
+): Promise<string | undefined> {
+	if (!ctx.agentId || !ctx.sessionKey) return undefined;
+	const agent = (api as { runtime?: RuntimeAgentProjectApi }).runtime?.agent;
+	const get = agent?.session?.getSessionEntryAsync;
+	if (typeof get !== 'function') return undefined;
+	try {
+		const entry = await get({ agentId: ctx.agentId, sessionKey: ctx.sessionKey });
+		return typeof entry?.projectId === 'string' && entry.projectId.trim()
+			? entry.projectId.trim()
+			: undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+function resolveAgentWorkspaceDir(api: unknown, agentId: string | undefined): string | undefined {
+	if (!agentId) return undefined;
+	const runtime = (api as { runtime?: RuntimeAgentProjectApi }).runtime;
+	const resolve = runtime?.agent?.resolveAgentWorkspaceDir;
+	if (typeof resolve !== 'function') return undefined;
+	try {
+		const cfg = runtime?.config?.current?.() ?? (api as { config?: unknown }).config;
+		const dir = resolve(cfg, agentId);
+		return typeof dir === 'string' && dir.trim() ? dir : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
 async function reconcileEnabled(api: unknown, store: SwitchStore): Promise<void> {
 	for (const id of Object.keys(store.snapshot())) {
 		try {
@@ -151,7 +196,7 @@ const plugin = defineFeaturePlugin({
 			}
 		});
 
-		api.on('before_prompt_build', (_event, ctx) => {
+		api.on('before_prompt_build', async (_event, ctx) => {
 			if (!store || !ctx.agentId || !store.isEnabled(ctx.agentId)) return;
 			try {
 				// v1 supports the embedded OpenClaw path only.
@@ -170,11 +215,17 @@ const plugin = defineFeaturePlugin({
 					typeof defaults?.userTimezone === 'string' && defaults.userTimezone
 						? defaults.userTimezone
 						: undefined;
-				const rendered = renderPromptForContext(ctx as unknown as HookContext, {
-					maxFileChars,
-					timeZone,
-					memory: store.getSettings(ctx.agentId).memory
-				});
+				const projectId = await resolveSessionProjectId(api, ctx);
+				const agentWorkspaceDir = resolveAgentWorkspaceDir(api, ctx.agentId);
+				const rendered = renderPromptForContext(
+					{ ...(ctx as unknown as HookContext), projectId },
+					{
+						maxFileChars,
+						timeZone,
+						memory: store.getSettings(ctx.agentId).memory,
+						agentWorkspaceDir
+					}
+				);
 				return {
 					systemPrompt: rendered.systemPrompt,
 					appendContext: rendered.appendContext
