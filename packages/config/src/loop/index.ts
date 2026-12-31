@@ -1,5 +1,5 @@
 import { AGENT_LOOP_VERSION } from '../identity.js';
-import { buildPrependContext, type PrependContextInput } from './prepend.js';
+import { buildAppendContext, type AppendContextInput } from './append-context.js';
 import { buildSystemPrompt, type SystemPromptInput } from './system-prompt.js';
 import { buildTools, buildToolGuidance, type ToolDefinition } from './tools.js';
 
@@ -11,21 +11,23 @@ export {
 	INTERACTION_BLOCKS,
 	STANDING_LINE
 } from './system-prompt.js';
-export { buildPrependContext } from './prepend.js';
+export { buildAppendContext } from './append-context.js';
+export { buildCurrentTimeLine } from './time.js';
 export { renderWorkspaceFile, truncationMarker, DEFAULT_MAX_FILE_CHARS } from './workspace.js';
 export { buildTools, buildToolGuidance, buildToolingContext } from './tools.js';
 export type { SystemPromptInput } from './system-prompt.js';
-export type { PrependContextInput } from './prepend.js';
+export type { AppendContextInput } from './append-context.js';
+export type { CurrentTimeInput } from './time.js';
 export type { ToolDefinition } from './tools.js';
 
 export type TurnSnapshotInput = SystemPromptInput & {
-	prependContext?: PrependContextInput;
+	appendContext?: AppendContextInput;
 	admittedTools?: readonly ToolDefinition[];
 };
 
 export type LoopOutput = {
 	systemPrompt: string;
-	prependContext: string;
+	appendContext: string;
 	tools: ToolDefinition[];
 	toolGuidance: string;
 	version: string;
@@ -48,7 +50,7 @@ export function buildTurnSnapshot(input: TurnSnapshotInput = {}): LoopOutput {
 			: (input.interactionTools ?? admittedIds);
 	return {
 		systemPrompt: buildSystemPrompt({ ...input, interactionTools }),
-		prependContext: input.prependContext ? buildPrependContext(input.prependContext) : '',
+		appendContext: buildAppendContext(input.appendContext),
 		tools,
 		toolGuidance: buildToolGuidance({
 			pluginGuidance: input.tooling?.pluginGuidance

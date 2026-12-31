@@ -3,11 +3,11 @@
 OpenClaw plugin `fredbot-config` that lets you choose which Gateway agents use the **Fredbot v1 system prompt**.
 
 - One switch per Gateway agent on the **Fredbot Config** page. Every agent starts off.
-- **On:** that agent's embedded turns get the Fredbot v1 system prompt through `before_prompt_build`, plus the per-turn Current Time block through `prependContext`.
+- **On:** that agent's embedded turns get the Fredbot v1 system prompt through `before_prompt_build`, plus the per-turn Current time line through `appendContext`.
 - **Off:** the plugin returns nothing, so OpenClaw's stock system prompt applies.
 - Switch state and memory choices are saved per agent in the plugin's state directory (`fredbot-config/switches.json`) and survive restarts.
 
-The prompt is produced by the **Fredbot Agent Loop** (version `2026.12.24.preview1`, anchored to the OpenClaw Gateway release). Pure functions in `src/loop/` render the system prompt and per-turn time block from caller-supplied inputs; `src/prompt.ts` reads the agent workspace and turns `before_prompt_build` context into those inputs.
+The prompt is produced by the **Fredbot Agent Loop** (version `2026.12.24.preview2`, anchored to the OpenClaw Gateway release). Pure functions in `src/loop/` render the system prompt and per-turn time block from caller-supplied inputs; `src/prompt.ts` reads the agent workspace and turns `before_prompt_build` context into those inputs.
 
 v1 supports the **embedded OpenClaw path only**. CLI, native Codex and ACP stay stock-only for now and are left to OpenClaw.
 
