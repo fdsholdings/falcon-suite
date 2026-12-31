@@ -427,3 +427,46 @@ test('authorized hook uses a valid host projection and falls back on malformed i
 	);
 	assert.ok(bad.appendContext.includes('Tool identifiers admitted for this turn: `exec`, `read`.'));
 });
+
+test('shared eligibility excludes known non-embedded paths and honors a host executionPath', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = workspace();
+	const { hooks, actions } = loadPlugin(stateDir);
+	const hook = hooks.get('before_prompt_build')[0].handler;
+	const authorized = hooks
+		.get('before_prompt_build')
+		.find((entry) => entry.options?.requiresToolAuthority);
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	const ctx = { agentId: 'alpha', sessionKey: 'agent:alpha:main', workspaceDir: ws };
+	const authority = { list: () => ['exec'] };
+	assert.ok(hook({}, ctx));
+	assert.ok(authorized.handler({}, { ...ctx, toolAuthority: authority }).appendContext);
+	assert.equal(hook({}, { ...ctx, agentHarnessId: 'codex' }), undefined);
+	assert.equal(
+		authorized.handler({}, { ...ctx, agentHarnessId: 'codex', toolAuthority: authority }),
+		undefined
+	);
+	assert.ok(hook({}, { ...ctx, agentHarnessId: 'openclaw' }));
+	assert.equal(hook({}, { ...ctx, executionPath: 'cli' }), undefined);
+	assert.equal(
+		authorized.handler({}, { ...ctx, executionPath: 'cli', toolAuthority: authority }),
+		undefined
+	);
+	assert.equal(hook({}, { ...ctx, executionPath: 'embedded', agentHarnessId: 'codex' }), undefined);
+	assert.equal(hook({}, { ...ctx, executionPath: 7 }), undefined);
+	assert.equal(
+		authorized.handler(
+			{},
+			{
+				...ctx,
+				executionPath: 'cli',
+				toolAuthority: {
+					list: () => {
+						throw new Error('called');
+					}
+				}
+			}
+		),
+		undefined
+	);
+});
