@@ -13,13 +13,7 @@ export {
 } from './system-prompt.js';
 export { buildPrependContext } from './prepend.js';
 export { renderWorkspaceFile, truncationMarker, DEFAULT_MAX_FILE_CHARS } from './workspace.js';
-export {
-	buildTools,
-	buildToolGuidance,
-	buildToolingContext,
-	validateToolingProjection
-} from './tools.js';
-export type { ToolingProjectionV1, ToolingRoute } from './tools.js';
+export { buildTools, buildToolGuidance, buildToolingContext } from './tools.js';
 export type { SystemPromptInput } from './system-prompt.js';
 export type { PrependContextInput } from './prepend.js';
 export type { ToolDefinition } from './tools.js';

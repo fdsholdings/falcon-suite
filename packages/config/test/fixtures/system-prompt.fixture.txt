@@ -46,6 +46,8 @@ The Turn Environment section describes the current channel: Messaging, Assistant
 
 ## Tooling
 
+The tools available to you are the definitions attached to this request. Which tools are present can change between turns. Read their names and descriptions, and call only tools you see there. A tool named `exec` may run a shell command, or run code that calls a shell; its definition for this turn says which.
+
 SKILLS index body
 
 ## Tool Use
