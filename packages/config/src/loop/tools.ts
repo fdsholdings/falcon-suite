@@ -29,3 +29,29 @@ export function buildToolGuidance(input: BuildToolGuidanceInput = {}): string {
 		.filter(Boolean);
 	return blocks.join('\n\n');
 }
+
+export type ToolingContextInput = {
+	toolNames?: readonly string[];
+};
+
+/**
+ * Per-turn inventory from the host's finalized tool authority. It names the
+ * admitted tool identifiers without guessing invocation mechanics or claiming
+ * direct-callability; the model reads the current tool definitions for that.
+ */
+export function buildToolingContext(input: ToolingContextInput = {}): string {
+	const seen = new Set<string>();
+	const names: string[] = [];
+	for (const raw of input.toolNames ?? []) {
+		const name = typeof raw === 'string' ? raw.trim() : '';
+		if (!name || seen.has(name)) continue;
+		seen.add(name);
+		names.push(name);
+	}
+	if (names.length === 0) return '## Tooling\nNo tools are admitted for this turn.';
+	return [
+		'## Tooling',
+		`Tool identifiers admitted for this turn: ${names.map((n) => `\`${n}\``).join(', ')}.`,
+		'Use the current tool definitions for invocation.'
+	].join('\n');
+}
