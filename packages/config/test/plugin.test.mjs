@@ -560,7 +560,9 @@ test('project-scoped memory is scoped, deduplicated, switch-aware and failure-sa
 			'',
 			'- mixed fact <!-- project: github.com/fdsholdings/falcon-suite; path:/home/agents/repos/falcon-suite -->',
 			'',
-			'- malformed fact <!-- project: -->'
+			'- malformed fact <!-- project: -->',
+			'',
+			'- trailing fact <!-- project: github.com/fdsholdings/falcon-suite; -->'
 		].join('\n')
 	);
 	const { actions, hooks } = loadPlugin(stateDir, {}, {}, projectRuntime('falcon-suite', agentDir));
@@ -585,6 +587,7 @@ test('project-scoped memory is scoped, deduplicated, switch-aware and failure-sa
 	assert.ok(!rendered.systemPrompt.includes('other fact'));
 	assert.ok(!rendered.systemPrompt.includes('mixed fact'));
 	assert.ok(!rendered.systemPrompt.includes('malformed fact'));
+	assert.ok(!rendered.systemPrompt.includes('trailing fact'));
 	assert.ok(rendered.systemPrompt.includes('ordinary preference'));
 	assert.ok(rendered.systemPrompt.includes('falcon preference'));
 	assert.ok(!rendered.systemPrompt.includes('other preference'));
@@ -605,4 +608,43 @@ test('project-scoped memory is scoped, deduplicated, switch-aware and failure-sa
 	assert.ok(!memoryOff.systemPrompt.includes('falcon fact'));
 	assert.ok(!memoryOff.systemPrompt.includes('Learned facts scoped to the active repository'));
 	assert.ok(!memoryOff.systemPrompt.includes('## Memory'));
+});
+
+test('a rejected lookup falls back and a changed project id reaches the next turn', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const ws = mkdtempSync(join(tmpdir(), 'fredbot-config-workspace-'));
+	let projectId = 'falcon-suite';
+	let reject = false;
+	const runtime = {
+		agent: {
+			resolveAgentWorkspaceDir: () => ws,
+			session: {
+				getSessionEntryAsync: async () => {
+					if (reject) throw new Error('lookup failed');
+					return { projectId };
+				}
+			}
+		}
+	};
+	const { actions, hooks } = loadPlugin(stateDir, {}, {}, runtime);
+	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
+	const hook = hooks.get('before_prompt_build')[0].handler;
+	const ctx = {
+		agentId: 'alpha',
+		sessionKey: 'agent:alpha:dashboard:1',
+		workspaceDir: ws,
+		activeProjectKeys: ['github.com/fdsholdings/falcon-suite']
+	};
+	const first = await hook({}, ctx);
+	assert.ok(first.systemPrompt.includes('Active project: "falcon-suite".'));
+	projectId = 'fredbot-backend';
+	const second = await hook({}, ctx);
+	assert.ok(second.systemPrompt.includes('Active project: "fredbot-backend".'));
+	assert.ok(!second.systemPrompt.includes('Active project: "falcon-suite".'));
+	reject = true;
+	const fallback = await hook({}, ctx);
+	assert.ok(
+		fallback.systemPrompt.includes('Active repository: "github.com/fdsholdings/falcon-suite".')
+	);
+	assert.ok(!fallback.systemPrompt.includes('Active project:'));
 });
