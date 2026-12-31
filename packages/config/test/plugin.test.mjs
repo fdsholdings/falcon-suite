@@ -85,8 +85,8 @@ test('hook returns nothing until an agent is switched on, and returns the v1 pro
 	);
 	assert.ok(rendered.systemPrompt.includes('SOUL text.'));
 	assert.ok(rendered.systemPrompt.includes('MEMORY text.'));
-	assert.ok(rendered.appendContext.includes('## Current Time'));
-	assert.ok(!rendered.systemPrompt.includes('## Current Time'));
+	assert.ok(rendered.appendContext.includes('Current time: '));
+	assert.ok(!rendered.systemPrompt.includes('Current time: '));
 	assert.equal(hook({}, ctxFor('config-control')), undefined);
 
 	const overview = await actions.get('overview').handler({ payload: {} });
@@ -216,7 +216,7 @@ test('current-time block uses the configured user timezone', async () => {
 			memoryAudience: { kind: 'owner-private' }
 		}
 	);
-	assert.ok(rendered.appendContext.includes('Time zone: Pacific/Kiritimati'));
+	assert.ok(rendered.appendContext.includes('(Pacific/Kiritimati)'));
 	assert.ok(!rendered.systemPrompt.includes('Pacific/Kiritimati'));
 });
 

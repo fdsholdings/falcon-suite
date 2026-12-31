@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	buildSystemPrompt,
-	buildCurrentTimeBlock,
+	buildCurrentTimeLine,
 	buildInteraction,
 	buildTurnSnapshot,
 	buildToolingContext,
@@ -147,20 +147,10 @@ test('Interaction usage blocks render only for admitted tools', () => {
 	assert.ok(!prompt.includes('Use show_widget when a visual helps.'));
 });
 
-test('current-time block is per-turn appendContext, outside the system prompt', () => {
+test('current-time line is per-turn appendContext, outside the system prompt', () => {
 	const now = new Date('2026-12-30T02:28:00Z'); // Tue 8:28 PM CST
-	const block = buildCurrentTimeBlock({ now, timeZone: 'America/Chicago' });
-	assert.equal(
-		block,
-		[
-			'This context is runtime-generated, not user-authored.',
-			'',
-			'## Current Time',
-			'This message is being sent at: Tuesday, December 29, 2026 at 8:28 PM',
-			'Time zone: America/Chicago',
-			'Day of week: Tuesday'
-		].join('\n')
-	);
+	const block = buildCurrentTimeLine({ now, timeZone: 'America/Chicago' });
+	assert.equal(block, 'Current time: Tuesday, December 29, 2026 at 8:28 PM (America/Chicago)');
 	const prompt = buildSystemPrompt(FIXTURE);
 	assert.ok(!prompt.includes('December 29'));
 	assert.ok(!prompt.includes('America/Chicago'));

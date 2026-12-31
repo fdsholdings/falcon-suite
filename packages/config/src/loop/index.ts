@@ -1,5 +1,5 @@
 import { AGENT_LOOP_VERSION } from '../identity.js';
-import { buildCurrentTimeBlock, type CurrentTimeInput } from './time.js';
+import { buildCurrentTimeLine, type CurrentTimeInput } from './time.js';
 import { buildSystemPrompt, type SystemPromptInput } from './system-prompt.js';
 import { buildTools, buildToolGuidance, type ToolDefinition } from './tools.js';
 
@@ -11,7 +11,7 @@ export {
 	INTERACTION_BLOCKS,
 	STANDING_LINE
 } from './system-prompt.js';
-export { buildCurrentTimeBlock } from './time.js';
+export { buildCurrentTimeLine } from './time.js';
 export { renderWorkspaceFile, truncationMarker, DEFAULT_MAX_FILE_CHARS } from './workspace.js';
 export { buildTools, buildToolGuidance, buildToolingContext } from './tools.js';
 export type { SystemPromptInput } from './system-prompt.js';
@@ -48,7 +48,7 @@ export function buildTurnSnapshot(input: TurnSnapshotInput = {}): LoopOutput {
 			: (input.interactionTools ?? admittedIds);
 	return {
 		systemPrompt: buildSystemPrompt({ ...input, interactionTools }),
-		appendContext: input.appendContext ? buildCurrentTimeBlock(input.appendContext) : '',
+		appendContext: input.appendContext ? buildCurrentTimeLine(input.appendContext) : '',
 		tools,
 		toolGuidance: buildToolGuidance({
 			pluginGuidance: input.tooling?.pluginGuidance

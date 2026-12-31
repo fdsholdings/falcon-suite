@@ -44,13 +44,13 @@ function zonedParts(date: Date, timeZone: string) {
 }
 
 /**
- * Per-turn Current Time block. Injected through appendContext so it follows the
+ * Per-turn Current time line. Injected through appendContext so it follows the
  * user message while the cached system prompt prefix stays stable across turns.
  */
-export function buildCurrentTimeBlock(input: CurrentTimeInput): string {
+export function buildCurrentTimeLine(input: CurrentTimeInput): string {
 	const date = input.now instanceof Date ? input.now : new Date(input.now);
 	if (Number.isNaN(date.getTime()))
-		throw new TypeError('Invalid clock value for the Current Time block');
+		throw new TypeError('Invalid clock value for the Current time line');
 	const timeZone = input.timeZone || 'UTC';
 	let p: ReturnType<typeof zonedParts>;
 	try {
@@ -60,12 +60,5 @@ export function buildCurrentTimeBlock(input: CurrentTimeInput): string {
 	}
 	const weekday = p.weekday || WEEKDAYS[date.getUTCDay()];
 	const localDateTime = `${weekday}, ${p.month} ${p.day}, ${p.year} at ${p.hour}:${p.minute} ${p.dayPeriod}`;
-	return [
-		'This context is runtime-generated, not user-authored.',
-		'',
-		'## Current Time',
-		`This message is being sent at: ${localDateTime}`,
-		`Time zone: ${timeZone}`,
-		`Day of week: ${weekday}`
-	].join('\n');
+	return `Current time: ${localDateTime} (${timeZone})`;
 }

@@ -15,7 +15,7 @@ For a turn, the Agent Loop returns named outputs. Each output maps to one part o
 | Output                                                                        | What it fills                              | Can we replace it?                | Function                       |
 | ----------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- | ------------------------------ |
 | `systemPrompt`                                                                | System message in `messages`               | Yes, via `before_prompt_build`    | `buildSystemPrompt(input)`     |
-| `appendContext`                                                               | Text placed after the user message         | Yes, per-turn hook                | `buildCurrentTimeBlock(input)` |
+| `appendContext`                                                               | Text placed after the user message         | Yes, per-turn hook                | `buildCurrentTimeLine(input)` |
 | `tools`                                                                       | Top-level `tools` array                    | Yes, via tool policy/registration | `buildTools(input)`            |
 | `toolGuidance`                                                                | Per-tool guidance inside the system prompt | Yes                               | `buildToolGuidance(input)`     |
 | Turn Environment                                                              | Messaging, output directives, UI blocks    | No; OpenClaw generates            | read-only input                |
@@ -34,9 +34,9 @@ Renders the full Fredbot Config system prompt from the template and the Placehol
 
 Sections in fixed order: standing instructions, Persona, Workspace preferences, Personal instructions, Memory, Context Interpretation, Workspace, Your body, Tooling, Tool Use, Tool and Account Care, Interaction, Runtime facts.
 
-### `buildCurrentTimeBlock(input) → string`
+### `buildCurrentTimeLine(input) → string`
 
-Renders the per-turn time block. Inserts `LOCAL_DATETIME`, `TIME_ZONE`, `DAY_OF_WEEK` from the caller-supplied clock and profile. It ships through `appendContext` after the user message; nothing here enters `buildSystemPrompt`, so the cached system prefix stays intact.
+Renders the per-turn time line. Inserts `LOCAL_DATETIME`, `TIME_ZONE`, `DAY_OF_WEEK` from the caller-supplied clock and profile. It ships through `appendContext` after the user message; nothing here enters `buildSystemPrompt`, so the cached system prefix stays intact.
 
 ### `buildTools(input) → ToolDefinition[]`
 
@@ -85,4 +85,4 @@ The loop does not generate these; it must name them in Context Interpretation an
 
 - Confirm whether the model-identity line is appended or de-duplicated when Runtime facts already contains it.
 - Decide the package location (`packages/config` or inside the plugin) and the concrete TypeScript types.
-- First prototype: wire `buildSystemPrompt` + `buildCurrentTimeBlock` behind the hook on a test agent and inspect a real Marin request.
+- First prototype: wire `buildSystemPrompt` + `buildCurrentTimeLine` behind the hook on a test agent and inspect a real Marin request.

@@ -3,7 +3,7 @@
 OpenClaw plugin `fredbot-config` that lets you choose which Gateway agents use the **Fredbot v1 system prompt**.
 
 - One switch per Gateway agent on the **Fredbot Config** page. Every agent starts off.
-- **On:** that agent's embedded turns get the Fredbot v1 system prompt through `before_prompt_build`, plus the per-turn Current Time block through `appendContext`.
+- **On:** that agent's embedded turns get the Fredbot v1 system prompt through `before_prompt_build`, plus the per-turn Current time line through `appendContext`.
 - **Off:** the plugin returns nothing, so OpenClaw's stock system prompt applies.
 - Switch state and memory choices are saved per agent in the plugin's state directory (`fredbot-config/switches.json`) and survive restarts.
 
