@@ -12,15 +12,15 @@ OpenClaw builds the request. Fredbot Config cannot change every part of it, and 
 
 For a turn, the Agent Loop returns named outputs. Each output maps to one part of the request.
 
-| Output                                                                        | What it fills                              | Can we replace it?                | Function                       |
-| ----------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- | ------------------------------ |
-| `systemPrompt`                                                                | System message in `messages`               | Yes, via `before_prompt_build`    | `buildSystemPrompt(input)`     |
+| Output                                                                        | What it fills                              | Can we replace it?                | Function                      |
+| ----------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- | ----------------------------- |
+| `systemPrompt`                                                                | System message in `messages`               | Yes, via `before_prompt_build`    | `buildSystemPrompt(input)`    |
 | `appendContext`                                                               | Text placed after the user message         | Yes, per-turn hook                | `buildCurrentTimeLine(input)` |
-| `tools`                                                                       | Top-level `tools` array                    | Yes, via tool policy/registration | `buildTools(input)`            |
-| `toolGuidance`                                                                | Per-tool guidance inside the system prompt | Yes                               | `buildToolGuidance(input)`     |
-| Turn Environment                                                              | Messaging, output directives, UI blocks    | No; OpenClaw generates            | read-only input                |
-| Conversation Behavior, Temporal Context, active subagent/media/account blocks | Per-turn user-role context                 | No; OpenClaw generates            | read-only input                |
-| Post-render blocks                                                            | Workspace permissions, model identity      | No; OpenClaw appends              | read-only input                |
+| `tools`                                                                       | Top-level `tools` array                    | Yes, via tool policy/registration | `buildTools(input)`           |
+| `toolGuidance`                                                                | Per-tool guidance inside the system prompt | Yes                               | `buildToolGuidance(input)`    |
+| Turn Environment                                                              | Messaging, output directives, UI blocks    | No; OpenClaw generates            | read-only input               |
+| Conversation Behavior, Temporal Context, active subagent/media/account blocks | Per-turn user-role context                 | No; OpenClaw generates            | read-only input               |
+| Post-render blocks                                                            | Workspace permissions, model identity      | No; OpenClaw appends              | read-only input               |
 
 Verified for Marin: OpenAI-compatible `openai-completions`, so `systemPrompt` is the first system message in `messages` and tools are the top-level `tools` array. One copy, no duplication.
 
