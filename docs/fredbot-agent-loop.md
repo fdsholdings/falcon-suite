@@ -75,7 +75,7 @@ The loop does not generate these; it must name them in Context Interpretation an
 
 - Component name: **Fredbot Agent Loop**.
 - Version is anchored to the OpenClaw Gateway release it is built on.
-- Preview format: `<gateway-version>.preview<N>`, starting at `.preview1`; each preview increment bumps `N`. Current target: `2026.12.22.preview1`.
+- Preview format: `<gateway-version>.preview<N>`, starting at `.preview1`; each preview increment bumps `N`. Current target: `2026.12.24.preview1`.
 - Release format: `<gateway-version>.<N>`, starting at `.1`; the extra digit increments if multiple stable Loop versions ship on the same OpenClaw release.
 - Any change to template wording, placeholder conditions or ordering bumps the Loop version.
 - The version string ships in the loop output and in Config's agent preview so a rendered prompt can be traced to the loop version that made it.
