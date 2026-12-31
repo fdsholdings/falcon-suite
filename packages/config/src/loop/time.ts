@@ -49,7 +49,8 @@ function zonedParts(date: Date, timeZone: string) {
  */
 export function buildCurrentTimeBlock(input: CurrentTimeInput): string {
 	const date = input.now instanceof Date ? input.now : new Date(input.now);
-	if (Number.isNaN(date.getTime())) throw new TypeError('Invalid clock value for the Current Time block');
+	if (Number.isNaN(date.getTime()))
+		throw new TypeError('Invalid clock value for the Current Time block');
 	const timeZone = input.timeZone || 'UTC';
 	let p: ReturnType<typeof zonedParts>;
 	try {
