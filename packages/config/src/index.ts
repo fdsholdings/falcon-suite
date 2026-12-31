@@ -3,6 +3,7 @@ import { defineFeaturePlugin } from 'openclaw/plugin-sdk/feature-plugin';
 import { contract } from './contract.js';
 import { PLUGIN_ID } from './identity.js';
 import { renderPromptForContext, type HookContext } from './prompt.js';
+import { isFredbotEligibleTurn } from './eligibility.js';
 import { buildToolingContext, validateToolingProjection } from './loop/tools.js';
 import type { ToolingProjectionV1 } from './loop/tools.js';
 import { buildInteractionSection } from './loop/system-prompt.js';
@@ -156,8 +157,8 @@ const plugin = defineFeaturePlugin({
 			if (!store || !ctx.agentId || !store.isEnabled(ctx.agentId)) return;
 			try {
 				// v1 supports the embedded OpenClaw path only.
-				const harness = (ctx as { agentHarnessId?: string }).agentHarnessId;
-				if (harness && harness !== 'openclaw') return;
+				if (!isFredbotEligibleTurn(ctx as { agentHarnessId?: unknown; executionPath?: unknown }))
+					return;
 				const cfg = (api.pluginConfig ?? {}) as { maxFileChars?: unknown };
 				const maxFileChars =
 					typeof cfg.maxFileChars === 'number' &&
@@ -196,8 +197,7 @@ const plugin = defineFeaturePlugin({
 			'before_prompt_build',
 			(_event, ctx) => {
 				if (!store || !ctx.agentId || !store.isEnabled(ctx.agentId)) return;
-				const harness = ctx.agentHarnessId;
-				if (typeof harness === 'string' && harness && harness !== 'openclaw') return;
+				if (!isFredbotEligibleTurn(ctx)) return;
 				const authority = ctx.toolAuthority as
 					| {
 							list?: () => readonly string[];
