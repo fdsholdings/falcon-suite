@@ -178,6 +178,10 @@ test('config schema parses maxFileChars and the configured limit reaches renderi
 	const ws = mkdtempSync(join(tmpdir(), 'fredbot-config-workspace-'));
 	const long = 'A'.repeat(150);
 	writeFileSync(join(ws, 'AGENTS.md'), long);
+	writeFileSync(
+		join(ws, 'MEMORY.md'),
+		'- scoped ' + 'B'.repeat(300) + ' <!-- project: github.com/fdsholdings/falcon-suite -->'
+	);
 	const { actions, hooks } = loadPlugin(stateDir, { maxFileChars: 100 });
 	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
 	const rendered = await hooks.get('before_prompt_build')[0].handler(
@@ -186,6 +190,7 @@ test('config schema parses maxFileChars and the configured limit reaches renderi
 			agentId: 'alpha',
 			sessionKey: 'agent:alpha:main',
 			workspaceDir: ws,
+			activeProjectKeys: ['github.com/fdsholdings/falcon-suite'],
 			memoryAudience: { kind: 'owner-private' }
 		}
 	);
@@ -195,6 +200,11 @@ test('config schema parses maxFileChars and the configured limit reaches renderi
 		)
 	);
 	assert.ok(!rendered.systemPrompt.includes('A'.repeat(101)));
+	assert.ok(
+		rendered.systemPrompt.includes(
+			'[Project memory truncated at 100 characters. Full file on disk.]'
+		)
+	);
 });
 
 test('current-time block uses the configured user timezone', async () => {
@@ -528,6 +538,16 @@ test('project-scoped memory is scoped, deduplicated, switch-aware and failure-sa
 	const projectDir = mkdtempSync(join(tmpdir(), 'fredbot-config-project-'));
 	const agentDir = mkdtempSync(join(tmpdir(), 'fredbot-config-agent-'));
 	writeFileSync(
+		join(agentDir, 'USER.md'),
+		[
+			'- ordinary preference',
+			'',
+			'- falcon preference <!-- project: github.com/fdsholdings/falcon-suite -->',
+			'',
+			'- other preference <!-- project: github.com/other/repo -->'
+		].join('\n')
+	);
+	writeFileSync(
 		join(agentDir, 'MEMORY.md'),
 		[
 			'# Memory',
@@ -565,6 +585,17 @@ test('project-scoped memory is scoped, deduplicated, switch-aware and failure-sa
 	assert.ok(!rendered.systemPrompt.includes('other fact'));
 	assert.ok(!rendered.systemPrompt.includes('mixed fact'));
 	assert.ok(!rendered.systemPrompt.includes('malformed fact'));
+	assert.ok(rendered.systemPrompt.includes('ordinary preference'));
+	assert.ok(rendered.systemPrompt.includes('falcon preference'));
+	assert.ok(!rendered.systemPrompt.includes('other preference'));
+
+	const noKeys = await hook({}, { ...ctx, activeProjectKeys: [] });
+	assert.ok(noKeys.systemPrompt.includes('ordinary fact'));
+	assert.ok(noKeys.systemPrompt.includes('ordinary preference'));
+	assert.ok(!noKeys.systemPrompt.includes('falcon fact'));
+	assert.ok(!noKeys.systemPrompt.includes('falcon preference'));
+	assert.ok(!noKeys.systemPrompt.includes('other fact'));
+	assert.ok(!noKeys.systemPrompt.includes('other preference'));
 
 	await actions.get('set_memory').handler({
 		payload: { agent_id: 'alpha', memory: { private: false } }
