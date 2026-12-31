@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { buildPrependContext } from './loop/prepend.js';
+import { buildCurrentTimeBlock } from './loop/time.js';
 import { buildSystemPrompt, type SystemPromptInput } from './loop/system-prompt.js';
 import { DEFAULT_MAX_FILE_CHARS, renderWorkspaceFile } from './loop/workspace.js';
 import { DEFAULT_MEMORY_SETTINGS, type MemorySettings } from './store.js';
@@ -122,10 +122,10 @@ export function promptInputFromContext(
 
 export type RenderedPrompt = {
 	systemPrompt: string;
-	prependContext: string;
+	appendContext: string;
 };
 
-/** Renders the Fredbot v1 system prompt and current-time block for one turn. */
+/** Renders the Fredbot v1 system prompt and per-turn current-time block. */
 export function renderPromptForContext(
 	ctx: HookContext,
 	options: RenderOptions = {}
@@ -138,7 +138,7 @@ export function renderPromptForContext(
 	const timeZone = options.timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
 	return {
 		systemPrompt: buildSystemPrompt(input),
-		prependContext: buildPrependContext({
+		appendContext: buildCurrentTimeBlock({
 			now: options.now ?? new Date(),
 			timeZone
 		})

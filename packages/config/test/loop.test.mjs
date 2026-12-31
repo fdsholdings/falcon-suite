@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
 	buildSystemPrompt,
-	buildPrependContext,
+	buildCurrentTimeBlock,
 	buildInteraction,
 	buildTurnSnapshot,
 	buildToolingContext,
@@ -147,9 +147,9 @@ test('Interaction usage blocks render only for admitted tools', () => {
 	assert.ok(!prompt.includes('Use show_widget when a visual helps.'));
 });
 
-test('current-time block is per-turn prependContext, outside the system prompt', () => {
+test('current-time block is per-turn appendContext, outside the system prompt', () => {
 	const now = new Date('2026-12-30T02:28:00Z'); // Tue 8:28 PM CST
-	const block = buildPrependContext({ now, timeZone: 'America/Chicago' });
+	const block = buildCurrentTimeBlock({ now, timeZone: 'America/Chicago' });
 	assert.equal(
 		block,
 		[
@@ -169,15 +169,15 @@ test('current-time block is per-turn prependContext, outside the system prompt',
 test('same inputs produce the same system prompt bytes across two turns with different times', () => {
 	const first = buildTurnSnapshot({
 		...FIXTURE,
-		prependContext: { now: new Date('2026-12-30T02:00:00Z'), timeZone: 'America/Chicago' }
+		appendContext: { now: new Date('2026-12-30T02:00:00Z'), timeZone: 'America/Chicago' }
 	});
 	const second = buildTurnSnapshot({
 		...FIXTURE,
-		prependContext: { now: new Date('2026-12-30T03:15:00Z'), timeZone: 'America/Chicago' }
+		appendContext: { now: new Date('2026-12-30T03:15:00Z'), timeZone: 'America/Chicago' }
 	});
 	assert.equal(first.systemPrompt, second.systemPrompt);
-	assert.notEqual(first.prependContext, second.prependContext);
-	assert.equal(first.version, '2026.12.24.preview1');
+	assert.notEqual(first.appendContext, second.appendContext);
+	assert.equal(first.version, '2026.12.24.preview2');
 	assert.deepEqual(first.tools, []);
 });
 
@@ -187,7 +187,7 @@ test('buildTurnSnapshot copies admitted tools, derives their Interaction blocks,
 	assert.deepEqual(out.tools, tools);
 	assert.ok(out.systemPrompt.includes('Use show_widget when a visual helps.'));
 	assert.ok(!out.systemPrompt.includes('Use ask_user'));
-	assert.equal(out.version, '2026.12.24.preview1');
+	assert.equal(out.version, '2026.12.24.preview2');
 });
 
 test('OpenClaw post-render blocks stay out of the plugin prompt and are named as context', () => {

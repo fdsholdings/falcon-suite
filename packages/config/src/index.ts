@@ -178,7 +178,7 @@ const plugin = defineFeaturePlugin({
 				});
 				return {
 					systemPrompt: rendered.systemPrompt,
-					prependContext: rendered.prependContext
+					appendContext: rendered.appendContext
 				};
 			} catch (error) {
 				api.logger?.warn?.(

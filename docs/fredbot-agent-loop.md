@@ -15,7 +15,7 @@ For a turn, the Agent Loop returns named outputs. Each output maps to one part o
 | Output                                                                        | What it fills                              | Can we replace it?                | Function                     |
 | ----------------------------------------------------------------------------- | ------------------------------------------ | --------------------------------- | ---------------------------- |
 | `systemPrompt`                                                                | System message in `messages`               | Yes, via `before_prompt_build`    | `buildSystemPrompt(input)`   |
-| `prependContext`                                                              | Text placed before the user message        | Yes, per-turn hook                | `buildPrependContext(input)` |
+| `appendContext`                                                               | Text placed after the user message         | Yes, per-turn hook                | `buildCurrentTimeBlock(input)` |
 | `tools`                                                                       | Top-level `tools` array                    | Yes, via tool policy/registration | `buildTools(input)`          |
 | `toolGuidance`                                                                | Per-tool guidance inside the system prompt | Yes                               | `buildToolGuidance(input)`   |
 | Turn Environment                                                              | Messaging, output directives, UI blocks    | No; OpenClaw generates            | read-only input              |
@@ -34,9 +34,9 @@ Renders the full Fredbot Config system prompt from the template and the Placehol
 
 Sections in fixed order: standing instructions, Persona, Workspace preferences, Personal instructions, Memory, Context Interpretation, Workspace, Your body, Tooling, Tool Use, Tool and Account Care, Interaction, Runtime facts.
 
-### `buildPrependContext(input) → string`
+### `buildCurrentTimeBlock(input) → string`
 
-Renders the per-turn time block. Inserts `LOCAL_DATETIME`, `TIME_ZONE`, `DAY_OF_WEEK` from the caller-supplied clock and profile. Nothing here enters `buildSystemPrompt`, so the cached system prefix stays intact.
+Renders the per-turn time block. Inserts `LOCAL_DATETIME`, `TIME_ZONE`, `DAY_OF_WEEK` from the caller-supplied clock and profile. It ships through `appendContext` after the user message; nothing here enters `buildSystemPrompt`, so the cached system prefix stays intact.
 
 ### `buildTools(input) → ToolDefinition[]`
 
@@ -56,7 +56,7 @@ Concatenates the admitted Interaction usage blocks for the system prompt. Intern
 
 ### `buildTurnSnapshot(input) → LoopOutput` (internal aggregator, not an OpenClaw part)
 
-Calls the builders above and returns `{ systemPrompt, prependContext, tools, toolGuidance, version }`. This is our own convenience wrapper; it has no OpenClaw hook. Only the per-part functions map to request parts.
+Calls the builders above and returns `{ systemPrompt, appendContext, tools, toolGuidance, version }`. This is our own convenience wrapper; it has no OpenClaw hook. Only the per-part functions map to request parts.
 
 ### `renderWorkspaceFile(file, limit) → string`
 
@@ -75,7 +75,7 @@ The loop does not generate these; it must name them in Context Interpretation an
 
 - Component name: **Fredbot Agent Loop**.
 - Version is anchored to the OpenClaw Gateway release it is built on.
-- Preview format: `<gateway-version>.preview<N>`, starting at `.preview1`; each preview increment bumps `N`. Current target: `2026.12.24.preview1`.
+- Preview format: `<gateway-version>.preview<N>`, starting at `.preview1`; each preview increment bumps `N`. Current target: `2026.12.24.preview2`.
 - Release format: `<gateway-version>.<N>`, starting at `.1`; the extra digit increments if multiple stable Loop versions ship on the same OpenClaw release.
 - Any change to template wording, placeholder conditions or ordering bumps the Loop version.
 - The version string ships in the loop output and in Config's agent preview so a rendered prompt can be traced to the loop version that made it.
@@ -85,4 +85,4 @@ The loop does not generate these; it must name them in Context Interpretation an
 
 - Confirm whether the model-identity line is appended or de-duplicated when Runtime facts already contains it.
 - Decide the package location (`packages/config` or inside the plugin) and the concrete TypeScript types.
-- First prototype: wire `buildSystemPrompt` + `buildPrependContext` behind the hook on a test agent and inspect a real Marin request.
+- First prototype: wire `buildSystemPrompt` + `buildCurrentTimeBlock` behind the hook on a test agent and inspect a real Marin request.
