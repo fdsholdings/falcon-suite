@@ -124,7 +124,10 @@ test('memory switches control private, shared and background turns independently
 	writeFileSync(join(ws, 'users', 'profile-a', 'USER.md'), 'Personal text.');
 	await actions.get('set').handler({ payload: { agent_id: 'alpha', enabled: true } });
 
-	const privateTurn = await hook({}, { ...base, sessionKey: 'agent:alpha:main' });
+	const privateTurn = await hook(
+		{},
+		{ ...base, sessionKey: 'agent:alpha:main', memoryAudience: { kind: 'owner-private' } }
+	);
 	assert.ok(privateTurn.systemPrompt.includes('MEMORY text.'));
 	// The hook cannot resolve the selected profile id, so personal instructions
 	// are omitted rather than guessed from users/.
@@ -251,6 +254,10 @@ test('a shared destination wins over a background trigger, and ambiguous main tu
 	);
 	assert.ok(!ambiguousMain.systemPrompt.includes('MEMORY text.'));
 
+	for (const trigger of ['user', 'cron']) {
+		const missing = await hook({}, { ...base, sessionKey: 'agent:alpha:main', trigger });
+		assert.ok(!missing.systemPrompt.includes('MEMORY text.'));
+	}
 	const isolatedCron = await hook({}, { ...base, sessionKey: 'agent:alpha:cron:job-1' });
 	assert.ok(isolatedCron.systemPrompt.includes('MEMORY text.'));
 });
@@ -296,6 +303,25 @@ test('enable sets per-agent contextInjection never and disable restores the prio
 	assert.equal(runtime.entry('alpha').contextInjection, 'always');
 	await actions.get('set').handler({ payload: { agent_id: 'beta', enabled: false } });
 	assert.equal('contextInjection' in runtime.entry('beta'), false);
+});
+
+test('denying prompt modification preserves or restores the prior agent instructions', async () => {
+	const stateDir = mkdtempSync(join(tmpdir(), 'fredbot-config-state-'));
+	const runtime = runtimeConfigMock({ alpha: { contextInjection: 'always' } });
+	const policy = {
+		plugins: { entries: { 'fredbot-config': { hooks: { allowPromptModification: false } } } }
+	};
+	const enable = async (config) =>
+		loadPlugin(stateDir, {}, config, runtime)
+			.actions.get('set')
+			.handler({ payload: { agent_id: 'alpha', enabled: true } });
+	assert.equal((await enable(policy)).ok, false);
+	assert.equal(runtime.entry('alpha').contextInjection, 'always');
+	assert.equal((await enable({})).ok, true);
+	assert.equal(runtime.entry('alpha').contextInjection, 'never');
+	loadPlugin(stateDir, {}, policy, runtime);
+	await new Promise((resolve) => setImmediate(resolve));
+	assert.equal(runtime.entry('alpha').contextInjection, 'always');
 });
 
 test('a failed config write rejects the switch and keeps the prior setting', async () => {

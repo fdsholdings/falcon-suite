@@ -46,6 +46,7 @@ export type RuntimeFactsInput = {
 
 export type SystemPromptInput = {
 	workspaceFiles?: WorkspaceFileBlock;
+	behaviorBlock?: string;
 	workspaceFacts?: WorkspaceFactsInput;
 	tooling?: ToolingInput;
 	toolUse?: ToolUseInput;
@@ -197,6 +198,7 @@ export function buildSystemPrompt(input: SystemPromptInput = {}): string {
 	sections.push(section('Persona', [files.soulMd, files.identityMd]));
 	sections.push(section('Workspace preferences', [files.workspacePreferences]));
 	sections.push(section('Personal instructions', [files.personalInstructions]));
+	if (input.behaviorBlock) sections.push(input.behaviorBlock);
 	sections.push(section('Memory', [files.memoryMd, files.projectMemory]));
 	sections.push(section('Context Interpretation', CONTEXT_INTERPRETATION));
 	sections.push(workspaceSection(input.workspaceFacts));

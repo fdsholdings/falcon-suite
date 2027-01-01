@@ -1,12 +1,12 @@
 {
   "name": "@fdsouvenir/fredbot-config",
   "version": "0.1.0-dev.0",
-  "description": "Fredbot Config for OpenClaw: choose which Gateway agents use the Fredbot v1 system prompt.",
+  "description": "Fredbot Config for OpenClaw: preview and manage agent behavior and workspace context for embedded turns.",
   "type": "module",
   "license": "CC-BY-NC-4.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/fdsholdings/falcon-suite",
+    "url": "https://github.com/fdsholdings/fredbot-suite",
     "directory": "packages/config"
   },
   "scripts": {

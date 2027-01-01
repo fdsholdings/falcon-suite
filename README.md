@@ -4,7 +4,7 @@ Three separately installable OpenClaw plugins. Choose the ones you need. Each ha
 
 **Falcon Work has retired.** Review dependent jobs before changing an installation. Its files remain in place.
 
-- [Fredbot Config](packages/config/README.md) — choose which agents use the Fredbot prompt.
+- [Fredbot Config](packages/config/README.md) — preview and save behavior, check whether it reached a supported turn and see what the memory provider can verify.
 - [Fredbot Tools](packages/link/README.md) — connect existing services, choose access and see which account belongs to whom. The source directory is still `packages/link`.
 - [Fredbot Vault](packages/vault/README.md) — keep credentials in a KeePassXC database and use SecretRefs in OpenClaw configuration. Retrieving a value is not permission to use it.
 

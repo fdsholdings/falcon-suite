@@ -1,11 +1,14 @@
 import path from 'node:path';
 import { defineFeaturePlugin } from 'openclaw/plugin-sdk/feature-plugin';
+import { BehaviorEditor, checkAgent } from './editor.js';
+import { DEFAULT_MAX_FILE_CHARS } from './loop/workspace.js';
+import { providerGuidance, providerReport } from './provider.js';
 import { contract } from './contract.js';
 import { PLUGIN_ID } from './identity.js';
 import { renderPromptForContext, type HookContext } from './prompt.js';
 import { isFredbotEligibleTurn } from './eligibility.js';
 import { buildAppendContext } from './loop/append-context.js';
-import { SwitchStore, type MemorySettings } from './store.js';
+import { SwitchStore } from './store.js';
 
 const configJsonSchema = {
 	type: 'object' as const,
@@ -73,6 +76,16 @@ type RuntimeConfigApi = {
  * path. Record the prior explicit/inherited value on enable, set "never", and
  * restore on disable. Existing operator changes are left alone.
  */
+function denied(config: unknown) {
+	type Policy = {
+		plugins?: { entries?: Record<string, { hooks?: { allowPromptModification?: boolean } }> };
+	};
+	return (
+		(config as Policy | undefined)?.plugins?.entries?.[PLUGIN_ID]?.hooks
+			?.allowPromptModification === false
+	);
+}
+
 async function syncContextInjection(
 	api: unknown,
 	store: SwitchStore,
@@ -81,16 +94,29 @@ async function syncContextInjection(
 ): Promise<void> {
 	const runtime = ((api as { runtime?: { config?: RuntimeConfigApi } }).runtime?.config ??
 		undefined) as RuntimeConfigApi | undefined;
+	if (enabled && (denied((api as { config?: unknown }).config) || denied(runtime?.current?.()))) {
+		// Restore a previously enabled agent when the operator withdraws this hook.
+		if (store.getContextInjectionPrior(agentId) !== undefined) {
+			await syncContextInjection(api, store, agentId, false);
+			store.set(agentId, false);
+		}
+		throw new Error('OpenClaw policy denies prompt modification. The prompt switch is off.');
+	}
 	if (!runtime?.current || typeof runtime.mutateConfigFile !== 'function') return;
 	const cfg = runtime.current();
 	const current = cfg?.agents?.entries?.[agentId]?.contextInjection;
 
 	if (enabled) {
-		if (current === 'never') return;
+		if (store.getContextInjectionPrior(agentId) !== undefined) return;
+		if (current === 'never') {
+			store.setContextInjectionPrior(agentId, 'never');
+			return;
+		}
 		const prior = typeof current === 'string' ? current : null;
 		await runtime.mutateConfigFile({
 			afterWrite: { mode: 'auto' },
 			mutate(draft) {
+				if (denied(draft)) throw new Error('OpenClaw policy denies prompt modification.');
 				draft.agents ??= {};
 				draft.agents.entries ??= {};
 				draft.agents.entries[agentId] ??= {};
@@ -103,6 +129,10 @@ async function syncContextInjection(
 
 	const prior = store.getContextInjectionPrior(agentId);
 	if (prior === undefined) return;
+	if (prior === 'never') {
+		store.setContextInjectionPrior(agentId, undefined);
+		return;
+	}
 	await runtime.mutateConfigFile({
 		afterWrite: { mode: 'auto' },
 		mutate(draft) {
@@ -177,9 +207,20 @@ async function reconcileEnabled(api: unknown, store: SwitchStore): Promise<void>
 const plugin = defineFeaturePlugin({
 	contract,
 	name: 'Fredbot Config',
-	description: 'Choose which Gateway agents use the Fredbot v1 system prompt.',
+	description:
+		'Preview and manage agent behavior and workspace context for embedded OpenClaw turns.',
 	setup(api) {
 		let store: SwitchStore | undefined;
+		let editor: BehaviorEditor | undefined;
+		const configured = api.pluginConfig?.maxFileChars;
+		const maxFileChars =
+			typeof configured === 'number' && Number.isInteger(configured) && configured > 0
+				? configured
+				: DEFAULT_MAX_FILE_CHARS;
+		const activeEditor = () => {
+			if (!editor) throw new Error('Fredbot Config is starting. Try again shortly.');
+			return editor;
+		};
 		const ready = () => {
 			if (!store) throw new Error('Fredbot Config is starting. Try again shortly.');
 			return store;
@@ -189,10 +230,12 @@ const plugin = defineFeaturePlugin({
 			id: PLUGIN_ID,
 			start(ctx) {
 				store = new SwitchStore(path.join(ctx.stateDir, PLUGIN_ID));
+				editor = new BehaviorEditor(store, maxFileChars);
 				void reconcileEnabled(api, store);
 			},
 			stop() {
 				store = undefined;
+				editor = undefined;
 			}
 		});
 
@@ -202,20 +245,16 @@ const plugin = defineFeaturePlugin({
 				// v1 supports the embedded OpenClaw path only.
 				if (!isFredbotEligibleTurn(ctx as { agentHarnessId?: unknown; executionPath?: unknown }))
 					return;
-				const cfg = (api.pluginConfig ?? {}) as { maxFileChars?: unknown };
-				const maxFileChars =
-					typeof cfg.maxFileChars === 'number' &&
-					Number.isFinite(cfg.maxFileChars) &&
-					cfg.maxFileChars > 0
-						? cfg.maxFileChars
-						: undefined;
 				const defaults = (api.config as { agents?: { defaults?: { userTimezone?: unknown } } })
 					?.agents?.defaults;
 				const timeZone =
 					typeof defaults?.userTimezone === 'string' && defaults.userTimezone
 						? defaults.userTimezone
 						: undefined;
+				const instance = store;
 				const projectId = await resolveSessionProjectId(api, ctx);
+				if (instance !== store || !store.isEnabled(ctx.agentId)) return;
+				const { revision, current } = store.getBehavior(ctx.agentId);
 				const agentWorkspaceDir = resolveAgentWorkspaceDir(api, ctx.agentId);
 				const rendered = renderPromptForContext(
 					{ ...(ctx as unknown as HookContext), projectId },
@@ -223,19 +262,26 @@ const plugin = defineFeaturePlugin({
 						maxFileChars,
 						timeZone,
 						memory: store.getSettings(ctx.agentId).memory,
+						behavior: current,
 						agentWorkspaceDir
 					}
 				);
+				editor?.observe(ctx.agentId, ctx.runId, revision, rendered.files);
 				return {
 					systemPrompt: rendered.systemPrompt,
 					appendContext: rendered.appendContext
 				};
 			} catch (error) {
+				if (store) editor?.observe(ctx.agentId, ctx.runId, store.getBehavior(ctx.agentId).revision);
 				api.logger?.warn?.(
 					`Fredbot Config prompt failed; OpenClaw's stock prompt applies: ${String(error)}`
 				);
 				return;
 			}
+		});
+
+		api.on('llm_input', (event, ctx) => {
+			if (ctx.agentId) editor?.confirm(ctx.agentId, event.runId, event.systemPrompt);
 		});
 
 		// OpenClaw's initial hook has no tool list. The authorized variant runs after
@@ -261,19 +307,58 @@ const plugin = defineFeaturePlugin({
 				}
 				if (!names) return;
 				const normalized = [...new Set(names.map((n) => n.trim()).filter(Boolean))];
-				const appendContext = buildAppendContext({ toolNames: normalized });
+				const appendContext = [
+					buildAppendContext({ toolNames: normalized }),
+					providerGuidance(ctx, normalized, api.config)
+				]
+					.filter(Boolean)
+					.join('\n\n');
 				return appendContext ? { appendContext } : undefined;
 			},
 			{ requiresToolAuthority: 'after-prefilter' }
 		);
 
 		return {
-			overview() {
-				const s = ready();
-				return { switches: s.snapshot(), agents: s.settingsSnapshot() };
+			behavior(input, context) {
+				checkAgent(context, input.agent_id);
+				return activeEditor().state(input.agent_id);
 			},
-			async set(input: { agent_id: string; enabled: boolean }) {
+			async provider_status(input, context) {
+				const client = checkAgent(context, input.agent_id);
+				const result = await providerReport(api.config, input.agent_id, client);
+				checkAgent(context, input.agent_id);
+				return result;
+			},
+			preview_behavior(input, context) {
+				const client = checkAgent(context, input.agent_id);
+				return activeEditor().preview(
+					input,
+					resolveAgentWorkspaceDir(api, input.agent_id),
+					client?.connId
+				);
+			},
+			save_behavior(input, context) {
+				const client = checkAgent(context, input.agent_id);
+				return activeEditor().save(input, client?.connId);
+			},
+			overview(_input, context) {
 				const s = ready();
+				s.assertWritable();
+				const switches = s.snapshot(),
+					agents = s.settingsSnapshot();
+				const client = context.source === 'session-action' ? context.action.client : undefined;
+				client?.assertCurrent?.();
+				for (const id of Object.keys(agents))
+					if (client?.allowsAgent?.(id) === false) {
+						delete agents[id];
+						delete switches[id];
+					}
+				return { switches, agents };
+			},
+			async set(input, context) {
+				checkAgent(context, input.agent_id);
+				const s = ready();
+				s.assertWritable();
 				try {
 					await syncContextInjection(api, s, input.agent_id, input.enabled);
 				} catch (error) {
@@ -288,7 +373,8 @@ const plugin = defineFeaturePlugin({
 					memory: s.getSettings(input.agent_id).memory
 				};
 			},
-			set_memory(input: { agent_id: string; memory: Partial<MemorySettings> }) {
+			set_memory(input, context) {
+				checkAgent(context, input.agent_id);
 				const s = ready();
 				const settings = s.setMemory(input.agent_id, input.memory);
 				return { agent_id: input.agent_id, ...settings };
