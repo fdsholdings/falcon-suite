@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { parseHTML } from 'linkedom';
 import plugin from '../dist/index.js';
+import { humanFromClient } from '../dist/plugin/identity.js';
 import { mountWork } from '../dist/ui/app.js';
 import { resetWork, currentWork, startWork } from '../dist/plugin/runtime.js';
 import { SCHEMA, GOAL_TABLES } from '../dist/store/schema.js';
@@ -1009,7 +1010,14 @@ test('Two projects keep their own context; choosing an option survives restart w
 		b.click();
 		await tick();
 	};
+	const draft = root.querySelector('[data-editor="new"] textarea');
+	draft.value = 'Billing preview for review only';
+	draft.dispatchEvent(new draft.ownerDocument.defaultView.Event('input', { bubbles: true }));
 	await click('Choose');
+	assert.equal(
+		root.querySelector('[data-editor="new"] textarea').value,
+		'Billing preview for review only'
+	);
 	assert.deepEqual(calls, ['read', 'goal', 'read']);
 	assert.equal((await a.ui('goal', pick)).outcome, 'rejected');
 	assert.deepEqual(
@@ -1049,23 +1057,99 @@ test('Two projects keep their own context; choosing an option survives restart w
 		/Compare layouts/
 	);
 });
-test('Adding options during a turn cannot swallow the user’s pending definition', async (t) => {
-	const a = open(t, undefined, transport({ kind: 'constraint' }));
-	a.prompt('Track a goal: prepare the signup preview only.', 'start');
-	a.end('start');
-	const correction = 'By “ship” I mean release a new preview version.';
-	a.prompt(correction, 'define');
-	const [g] = (await a.home()).goals;
-	const answer = await a.tool('fredbot_work_goal').execute('offer', {
-		action: 'progress',
-		id: g.id,
-		expected_version: g.version,
-		ideas: [{ title: 'Compare layouts', why: 'Clarify which version to review.' }]
+for (const event of ['progress', 'choose', 'later_option', 'failure'])
+	test('A correction survives intervening ' + event, async (t) => {
+		const a = open(t, undefined, transport({ kind: 'constraint' }));
+		a.prompt('Track a goal: prepare the signup preview only.', 'start');
+		a.end('start');
+		const correction = 'By “ship” I mean release a new preview version.';
+		a.prompt(correction, 'define');
+		const [g] = (await a.home()).goals;
+		const answer = await a.tool('fredbot_work_goal').execute('offer', {
+			action: 'progress',
+			id: g.id,
+			expected_version: g.version,
+			ideas: [{ title: 'Compare layouts', why: 'Clarify which version to review.' }]
+		});
+		assert.equal(answer.details.outcome, 'committed');
+		const [saved] = (await a.home()).goals;
+		if (event === 'choose' || event === 'later_option') {
+			const result = await a.ui('goal', {
+				action: event,
+				id: g.id,
+				option_id: saved.options[0].id,
+				expected_version: saved.version
+			});
+			assert.equal(result.outcome, 'committed');
+		}
+		if (event === 'failure')
+			currentWork().goals.delivery(saved.options[0].source, g.id, {
+				delivery: 'failed',
+				label: 'Failed delivery',
+				ref: 'failed-receipt'
+			});
+		a.end('define');
+		await a.flush('define');
+		const [after] = (await a.home()).goals;
+		assert.ok(after.restrictions.includes(correction));
+		if (event === 'later_option') assert.deepEqual(after.options, []);
+		else assert.equal(after.options[0].state, 'review');
+		if (event === 'failure') assert.match(after.delivery_check, /before any retry/);
 	});
-	assert.equal(answer.details.outcome, 'committed');
-	a.end('define');
-	await a.flush('define');
-	const [after] = (await a.home()).goals;
-	assert.ok(after.restrictions.includes(correction));
-	assert.equal(after.options[0].state, 'review');
+
+test('A private question stays with the same named profile on Home, in the project and in chat', async (t) => {
+	const a = open(t);
+	const w = currentWork();
+	const alice = humanFromClient({
+		connect: { role: 'operator' },
+		authenticatedUserProfile: { profileId: 'alice' }
+	}).id;
+	const signup = await a.ui('do', {
+		command: 'create_project',
+		input: { title: 'Signup', outcome: 'Preview', agent: 'agent:main' }
+	});
+	await a.ui('do', {
+		command: 'create_project',
+		input: { title: 'Billing', outcome: 'Statement', agent: 'agent:design' }
+	});
+	const clerk = new Clerk({
+		work: w,
+		read: async () => [],
+		agents: () => ['main', 'design'],
+		sessions: () => [],
+		changed() {},
+		log() {}
+	});
+	const source = {
+		verified: true,
+		session,
+		sessionId: 'first',
+		message: 'created',
+		at: w.now(),
+		agent: 'agent:main',
+		owner: alice,
+		audience: 'owner-private'
+	};
+	clerk.apply(
+		{
+			session,
+			run: 'passive',
+			agentId: 'main',
+			request: 'Prepare the preview',
+			reply: 'Which version?',
+			outcomes: [],
+			source
+		},
+		{ file: [{ kind: 'project', id: signup.id }], complete: [], raise: 'Which version?' }
+	);
+	const [item] = w.views.home(alice).needs_you;
+	assert.equal(item.prompt, 'Which version?');
+	assert.equal(w.views.project(signup.id, alice).needs_you[0].id, item.id);
+	assert.equal(w.views.project(signup.id, 'person:bob').needs_you.length, 0);
+	const reply = 'Answer ' + item.id + ': Signup only';
+	a.prompt(reply, 'wrong', { senderId: 'bob' });
+	assert.equal(w.views.home(alice).needs_you.length, 1);
+	a.prompt(reply, 'right', { senderId: 'alice' });
+	assert.equal(w.views.project(signup.id, alice).needs_you.length, 0);
+	assert.equal(w.views.home(alice).needs_you.length, 0);
 });

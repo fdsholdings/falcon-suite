@@ -109,12 +109,23 @@ export function mountWork(container: HTMLElement, first: ControlUiViewContext) {
 			agents: [],
 			projects: [],
 			change: async (input) => {
+				// Only the submitted editor may replace its draft. Preserve other editors across a refresh.
+				const selected = input.id ?? 'new';
+				const ownForm =
+					input.action === 'create' || input.action === 'revise' || input.action === 'finish';
+				const draft = Array.from(root.querySelectorAll<HTMLElement>('[data-editor]')).find(
+					(el) => el.dataset.editor === selected && el.querySelector('form[data-dirty]')
+				);
+				if (draft && !ownForm) {
+					draft.scrollIntoView?.({ block: 'center' });
+					throw new Error('Save or discard the open edit on this goal first.');
+				}
 				const r = (await feature.invoke('goal', input as never)) as {
 					outcome: string;
 					reason?: string;
 				};
 				if (r.outcome !== 'committed') throw new Error(r.reason || 'Work did not save the change.');
-				await render();
+				await render(ownForm ? selected : undefined);
 			},
 			read: async <T>(input: ReadInput) => {
 				const r: unknown = await feature.invoke('read', input as never);
@@ -170,7 +181,7 @@ export function mountWork(container: HTMLElement, first: ControlUiViewContext) {
 		return null;
 	};
 
-	async function render() {
+	async function render(saved?: string) {
 		const mine = ++generation;
 		const c = ctx();
 		const key = JSON.stringify(Object.entries(c.params).sort());
@@ -179,6 +190,18 @@ export function mountWork(container: HTMLElement, first: ControlUiViewContext) {
 		// Keep what is being typed in the search field when only the data changed.
 		const typing = root.querySelector<HTMLInputElement>('.fw-search-input');
 		const keep = typing && typing === document.activeElement ? typing : null;
+		if (shown === key && 'querySelectorAll' in body) {
+			const drafts = Array.from(root.querySelectorAll<HTMLElement>('[data-editor]')).filter(
+				(el) => el.dataset.editor !== saved && el.querySelector('form[data-dirty]')
+			);
+			for (const editor of drafts) {
+				const target = Array.from(
+					(body as Element).querySelectorAll<HTMLElement>('[data-editor]')
+				).find((el) => el.dataset.editor === editor.dataset.editor);
+				// Keep the original version check; never apply stale values to newer work.
+				if (target) target.replaceWith(editor);
+			}
+		}
 		root.replaceChildren(body);
 		if (keep) {
 			const next = root.querySelector<HTMLInputElement>('.fw-search-input');

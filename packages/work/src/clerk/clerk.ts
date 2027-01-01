@@ -17,6 +17,7 @@ import { WRITER_SYSTEM, writerPrompt, parseEdits, type Edit } from './writer.js'
 
 /** A completed turn: what the person (or automation) asked and what the agent answered. */
 export type Turn = {
+	source?: Origin;
 	agentId: string;
 	session: string;
 	run: string;
@@ -28,6 +29,13 @@ export type Turn = {
 	seq?: number;
 };
 
+function privateSpeaker(source?: Origin) {
+	return source?.verified &&
+		source.audience === 'owner-private' &&
+		source.owner.startsWith('person:')
+		? source.owner
+		: undefined;
+}
 export type Msg = {
 	source?: Origin;
 	seq: number;
@@ -275,7 +283,7 @@ export class Clerk {
 			.slice(-40)
 			.map((p) => p.text);
 		const open = this.w.views
-			.needsYou()
+			.needsYou(privateSpeaker(turn.source))
 			.filter((n) => n.kind === 'question')
 			.slice(0, 20)
 			.map((n, i) => ({ slot: `q${i + 1}`, id: n.id, prompt: n.prompt }));
@@ -342,6 +350,7 @@ export class Clerk {
 
 	private apply(turn: Turn, a: TurnActions) {
 		let changed = false;
+		const person = privateSpeaker(turn.source) ?? this.w.owner;
 		const key = (s: string) => `clerk:${turn.run}:${s}`;
 		for (const item of a.file) {
 			this.w.recordEntry({
@@ -394,7 +403,7 @@ export class Clerk {
 				{
 					prompt: a.raise,
 					impact: `${this.names(turn.agentId, turn.session).agent} asked this in the conversation and the work waits on the answer.`,
-					answerable_by: [this.w.owner],
+					answerable_by: [person],
 					session: turn.session,
 					...(about ? { targets: [{ kind: about.kind, id: about.id }] } : {})
 				},
@@ -406,7 +415,7 @@ export class Clerk {
 					'wait',
 					{
 						waiting_for: clip(a.raise, 12000),
-						waiting_on: { kind: 'person', ref: this.w.owner },
+						waiting_on: { kind: 'person', ref: person },
 						resume_when: 'The person answers'
 					},
 					task.id,
@@ -627,6 +636,18 @@ export class Clerk {
 				start++;
 			}
 			const last = delta[start - 1];
+			const speakers = new Set(
+				delta
+					.slice(start - conversation.length, start)
+					.filter((m) => m.role === 'user')
+					.map((m) => privateSpeaker(m.source))
+			);
+			const person =
+				speakers.size === 1
+					? ([...speakers][0] ?? this.w.owner)
+					: speakers.size === 0
+						? this.w.owner
+						: null;
 			// Outcomes are not timestamped by transcript sequence. Never borrow a later
 			// receipt for a previous chunk, or silently discard a failed delivery.
 			const outcomes = start === delta.length ? observed : [];
@@ -636,7 +657,7 @@ export class Clerk {
 				reasons: reasons.length ? reasons : ['sweep'],
 				record: this.recordFor(session),
 				open_questions: this.w.views
-					.needsYou()
+					.needsYou(person ?? '')
 					.filter((n) => n.kind === 'question')
 					.map((n) => ({ id: n.id, prompt: clip(n.prompt, 600) })),
 				conversation,
@@ -665,7 +686,8 @@ export class Clerk {
 				edits,
 				last.seq,
 				outcomes,
-				Number.isNaN(Date.parse(lastAt)) ? undefined : new Date(lastAt).toISOString()
+				Number.isNaN(Date.parse(lastAt)) ? undefined : new Date(lastAt).toISOString(),
+				person
 			);
 			total += applied;
 			this.done(session, agentId, last.seq);
@@ -717,7 +739,8 @@ export class Clerk {
 		seq: number,
 		outcomes: TurnOutcome[],
 		/** When the conversation stretch happened: history lines carry that time, not now. */
-		at?: string
+		at?: string,
+		person: string | null = this.w.owner
 	): Promise<number> {
 		const keys = new Map<string, { id: string; kind: ItemKind }>();
 		const resolve = (ref?: string) => (ref ? (keys.get(ref)?.id ?? ref) : undefined);
@@ -904,13 +927,14 @@ export class Clerk {
 					break;
 				}
 				case 'wait':
+					if (e.on === 'person' && !person) break;
 					r = this.do(
 						'wait',
 						{
 							waiting_for: clip(e.waiting_for, 12000),
 							waiting_on:
 								e.on === 'person'
-									? { kind: 'person', ref: this.w.owner }
+									? { kind: 'person', ref: person }
 									: { kind: 'external', ref: clip(e.who || 'outside', 1000) },
 							resume_when: e.on === 'person' ? 'The person answers' : 'What it waits on happens'
 						},
@@ -920,6 +944,7 @@ export class Clerk {
 					break;
 				// A writer can describe a milestone but not verify success on the owner's behalf.
 				case 'raise_question': {
+					if (!person) break;
 					const about = resolve(e.about);
 					const kind = kindOf(e.about);
 					r = this.do(
@@ -927,7 +952,7 @@ export class Clerk {
 						{
 							prompt: clip(e.prompt, 2000),
 							impact: clip(e.impact || 'The work waits on this.', 2000),
-							answerable_by: [this.w.owner],
+							answerable_by: [person],
 							session,
 							...(about && kind ? { targets: [{ kind, id: about }] } : {})
 						},
@@ -979,8 +1004,10 @@ export class Clerk {
 	}
 
 	/** Split a transcript into turns: each person message with the agent's last text before the next. */
-	static turns(msgs: Msg[]): { request: string; reply: string; seq: number; at: string }[] {
-		const out: { request: string; reply: string; seq: number; at: string }[] = [];
+	static turns(
+		msgs: Msg[]
+	): { request: string; reply: string; seq: number; at: string; source?: Origin }[] {
+		const out: { request: string; reply: string; seq: number; at: string; source?: Origin }[] = [];
 		for (let i = 0; i < msgs.length; i++) {
 			if (msgs[i].role !== 'user' || !msgs[i].text.trim()) continue;
 			let j = i + 1;
@@ -993,7 +1020,13 @@ export class Clerk {
 				}
 				j++;
 			}
-			out.push({ request: msgs[i].text, reply, seq, at: msgs[i].at });
+			out.push({
+				...(msgs[i].source ? { source: msgs[i].source } : {}),
+				request: msgs[i].text,
+				reply,
+				seq,
+				at: msgs[i].at
+			});
 		}
 		return out;
 	}
@@ -1034,6 +1067,7 @@ export class Clerk {
 							session: s.sessionKey,
 							run: `catchup:${s.sessionKey}:${t.seq}`,
 							request: t.request,
+							source: t.source,
 							reply: t.reply,
 							outcomes: [],
 							at: new Date(t.at).toISOString(),

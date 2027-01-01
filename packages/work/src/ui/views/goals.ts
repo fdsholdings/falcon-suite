@@ -6,6 +6,12 @@ import { empty, section, sessionChip, itemLink } from '../parts.js';
 
 type Item = GoalBoard['goals'][number];
 
+const dirty = (e: Event) => {
+	(e.currentTarget as HTMLElement).dataset.dirty = 'true';
+};
+const reset = (e: Event) => {
+	delete (e.currentTarget as HTMLElement).dataset.dirty;
+};
 const field = (label: string, value = '', required = false) => {
 	const input = h('textarea', { rows: 2, required, maxLength: 2000 }, value);
 	return { input, el: h('label', null, label, input) };
@@ -81,6 +87,8 @@ function controls(c: Ctx, g?: Item) {
 			{
 				class: 'fw-goal-form',
 				on: {
+					input: dirty,
+					reset,
 					submit: (e) => {
 						e.preventDefault();
 						void save({
@@ -105,10 +113,11 @@ function controls(c: Ctx, g?: Item) {
 			restrictions.el,
 			decision.el,
 			note?.el,
-			h('button', { type: 'submit' }, g ? 'Save revision' : 'Create goal')
+			h('button', { type: 'submit' }, g ? 'Save revision' : 'Create goal'),
+			h('button', { type: 'reset' }, 'Discard edits')
 		)
 	);
-	if (!g) return h('div', { class: 'fw-goal-controls' }, editor, alert);
+	if (!g) return h('div', { class: 'fw-goal-controls', 'data-editor': 'new' }, editor, alert);
 	const evidence = field('Evidence for this condition', '', true);
 	const receipt =
 		g.delivery && g.delivery !== 'confirmed'
@@ -116,7 +125,7 @@ function controls(c: Ctx, g?: Item) {
 			: null;
 	return h(
 		'div',
-		{ class: 'fw-goal-controls' },
+		{ class: 'fw-goal-controls', 'data-editor': g.id },
 		editor,
 		h(
 			'details',
@@ -129,6 +138,8 @@ function controls(c: Ctx, g?: Item) {
 						{
 							class: 'fw-goal-form',
 							on: {
+								input: dirty,
+								reset,
 								submit: (e) => {
 									e.preventDefault();
 									void save({
@@ -143,7 +154,8 @@ function controls(c: Ctx, g?: Item) {
 						h('p', null, 'Confirm: ', g.success),
 						evidence.el,
 						receipt?.el,
-						h('button', { type: 'submit' }, 'Verify and finish')
+						h('button', { type: 'submit' }, 'Verify and finish'),
+						h('button', { type: 'reset' }, 'Discard edits')
 					)
 		),
 		h(
@@ -343,7 +355,7 @@ function optionCard(c: Ctx, g: Item, o: Item['options'][number]) {
 		h('p', { class: 'fw-meta' }, dotted(project?.title, cardSummary(g).title, who(o.by))),
 		h('h4', { class: 'fw-card-title' }, o.title),
 		h('p', null, o.why),
-		g.restrictions.map((r) => h('p', { class: 'fw-waiting' }, r)),
+		cardSummary(g).restrictions.map((r) => h('p', { class: 'fw-waiting' }, r)),
 		review
 			? h('p', { class: 'fw-waiting' }, 'On hold. Review changes before choosing again.')
 			: null,

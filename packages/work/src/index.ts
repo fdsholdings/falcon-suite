@@ -558,6 +558,7 @@ const feature = defineFeaturePlugin({
 				session,
 				run: runId,
 				request: state.request,
+				source: state.source,
 				reply,
 				outcomes: state.outcomes
 			};
@@ -655,6 +656,13 @@ const feature = defineFeaturePlugin({
 				const actor = actorFor(context);
 				const w = ready();
 				const i = input as any;
+				const source = actor.kind === 'human' ? undefined : sourceFor(context);
+				const person =
+					actor.kind === 'human'
+						? actor.id
+						: source?.verified && source.audience === 'owner-private'
+							? source.owner
+							: actor.id;
 				switch (i.view) {
 					case 'goals':
 					case 'home': {
@@ -665,7 +673,7 @@ const feature = defineFeaturePlugin({
 							(scope ? null : 'Scope unavailable. No private outcomes shown.');
 						if (i.view === 'goals') return { ...board, coverage };
 						return {
-							...w.views.home(actor.kind === 'human' ? actor.id : w.owner, i.since ?? null),
+							...w.views.home(person, i.since ?? null),
 							...board,
 							coverage,
 							agents: agents(),
@@ -674,7 +682,7 @@ const feature = defineFeaturePlugin({
 					}
 					case 'project': {
 						if (!i.id) return { error: 'id_required' };
-						const project = w.views.project(i.id);
+						const project = w.views.project(i.id, person);
 						if (!project) return { error: 'not_found' };
 						// Never attach a private outcome to a shared project record.
 						const scope = actor.kind === 'human' ? actor.id : sourceFor(context);
@@ -688,16 +696,16 @@ const feature = defineFeaturePlugin({
 					case 'task':
 					case 'job':
 						return i.id
-							? ((w.views as any)[i.view](i.id) ?? { error: 'not_found' })
+							? ((w.views as any)[i.view](i.id, person) ?? { error: 'not_found' })
 							: { error: 'id_required' };
 					case 'search':
 						return { results: i.text ? w.views.search(i.text) : [] };
 					case 'get':
-						return i.id ? (w.views.get(i.id) ?? { error: 'not_found' }) : { error: 'id_required' };
+						return i.id
+							? (w.views.get(i.id, person) ?? { error: 'not_found' })
+							: { error: 'id_required' };
 					case 'needs_you':
-						return w.views.needsYou(
-							actor.kind === 'human' ? actor.id : (sourceFor(context)?.owner ?? w.owner)
-						);
+						return w.views.needsYou(person);
 					case 'help':
 						return i.command
 							? (w.help(i.command) ?? { error: 'unknown_command' })

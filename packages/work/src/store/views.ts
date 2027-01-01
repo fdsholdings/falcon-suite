@@ -186,6 +186,7 @@ export class Views {
 		const now = this.now();
 		const weekAgo = new Date(Date.parse(now) - WEEK).toISOString();
 		// Keep work in the overview even when a separate decision is waiting.
+		const needs = new Set(this.needsYou(person).map((n) => n.about?.id));
 		const cards: Card[] = [];
 		// Jobs.
 		for (const j of this.all<{
@@ -246,7 +247,7 @@ export class Views {
 			const finished =
 				(c.total > 0 && c.open === 0 && ms.every((m) => m.status === 'achieved')) ||
 				(ms.length > 0 && ms.every((m) => m.status === 'achieved') && (c.open ?? 0) === 0);
-			if (finished && !this.needsYou(person).some((n) => n.about?.id === p.id)) continue;
+			if (finished && !needs.has(p.id)) continue;
 			const cur = ms.find((m) => m.status === 'open');
 			const waitingTask =
 				(c.open ?? 0) > 0 && c.waiting === c.open
@@ -616,11 +617,11 @@ export class Views {
 	}
 
 	/** Compact facts about one object for agents (fredbot_work_read get). */
-	get(id: string) {
+	get(id: string, person: string = this.owner) {
 		const kind = this.ref(id)?.kind;
-		if (kind === 'task') return this.task(id);
-		if (kind === 'project') return this.project(id);
-		if (kind === 'job') return this.job(id);
+		if (kind === 'task') return this.task(id, person);
+		if (kind === 'project') return this.project(id, person);
+		if (kind === 'job') return this.job(id, person);
 		for (const t of ['question', 'decision', 'finding', 'milestone'] as const) {
 			const r = this.one<Record<string, unknown>>(`SELECT * FROM ${t} WHERE id = ?`, id);
 			if (r) return { kind: t, ...r };

@@ -132,7 +132,7 @@ function publicGoal(g: Goal, now: string) {
 		options: closed(g) ? [] : options.filter((o) => visible(o, now))
 	};
 }
-// Only progress writes may intervene while the clerk reads a correction.
+// Options, progress and receipts change the record version, but not the user's meaning.
 function accepts(g: Goal, version: number | undefined) {
 	return (
 		version === g.version ||
@@ -282,11 +282,18 @@ export class Goals {
 			past: rows.filter(closed).slice(0, 20).map(project)
 		};
 	}
-	private save(g: Goal, actor: Actor, change: string, source?: Origin, detail?: string) {
+	private save(
+		g: Goal,
+		actor: Actor,
+		change: string,
+		source?: Origin,
+		detail?: string,
+		sameScope = false
+	) {
 		const now = this.clock();
 		const ctx = new Context(this.db, actor, now, 'goal', g.owner);
 		g.updated_at = source && actor.kind !== 'agent' ? source.at : now;
-		if (actor.kind === 'agent' && change === 'Progress reported') g.progressFrom ??= g.version;
+		if (sameScope) g.progressFrom ??= g.version;
 		else delete g.progressFrom;
 		g.last = { at: now, by: actor.id, change, source, detail };
 		if (!g.id) g.id = ctx.newId();
@@ -395,7 +402,8 @@ export class Goals {
 						later_option: 'Option deferred'
 					}[i.action],
 					undefined,
-					o.title
+					o.title,
+					true
 				);
 			}
 			if (i.action === 'cancel') {
@@ -461,7 +469,11 @@ export class Goals {
 					const name = idea.title.trim(),
 						why = idea.why.trim();
 					if (!name || !why) return error('Give a concrete option and why it could help.');
-					if (g.options.some((o) => title(o.title) === title(name)))
+					if (
+						g.options.some(
+							(o) => (o.state === 'chosen' || o.expires > now) && title(o.title) === title(name)
+						)
+					)
 						return error('This option was already recorded.');
 					const expires = expiry(name, source.at);
 					if (expires <= now) return error('This option has expired.');
@@ -484,7 +496,8 @@ export class Goals {
 				actor,
 				human ? 'Goal revised' : 'Progress reported',
 				source,
-				[i.evidence, ...ideas.map((o) => o.title)].filter(Boolean).join(' · ') || undefined
+				[i.evidence, ...ideas.map((o) => o.title)].filter(Boolean).join(' · ') || undefined,
+				!human
 			);
 		});
 	}
@@ -799,7 +812,7 @@ export class Goals {
 				g.receipt = o.ref;
 			}
 			if (g.delivery !== 'confirmed') hold(g);
-			return this.save(g, { kind: 'agent', id: g.agent }, o.label, source, o.ref);
+			return this.save(g, { kind: 'agent', id: g.agent }, o.label, source, o.ref, true);
 		});
 	}
 
