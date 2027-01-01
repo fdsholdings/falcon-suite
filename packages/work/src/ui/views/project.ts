@@ -36,6 +36,35 @@ export async function projectView(c: Ctx, id: string) {
 		}),
 		columns(
 			[
+				p.linkedGoals?.length
+					? section(
+							'Tracked goals',
+							p.linkedGoals.length,
+							{},
+							p.linkedGoals.map((g) =>
+								h(
+									'article',
+									{ class: 'fw-card' },
+									h('strong', null, g.outcome),
+									h('p', null, who(g.agent), ' · ', g.last.change),
+									g.decision ? h('p', { class: 'fw-waiting' }, g.decision) : null,
+									g.restrictions.map((r) => h('p', null, r)),
+									g.options.map((o) =>
+										h(
+											'p',
+											null,
+											o.state === 'chosen'
+												? 'Chosen: '
+												: o.state === 'review'
+													? 'On hold: '
+													: 'Option: ',
+											o.title
+										)
+									)
+								)
+							)
+						)
+					: null,
 				p.needs_you.length
 					? section('Needs you', p.needs_you.length, {}, needsYou(c, p.needs_you, { page: p.id }))
 					: null,

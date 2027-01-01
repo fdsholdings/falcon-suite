@@ -7,7 +7,9 @@ export type ItemRef = NonNullable<Entry['item']>;
 export type ItemKind = ItemRef['kind'];
 export type HomePage = ReturnType<Views['home']> &
 	GoalBoard & { agents: string[]; coverage: string | null };
-export type ProjectPage = NonNullable<ReturnType<Views['project']>>;
+export type ProjectPage = NonNullable<ReturnType<Views['project']>> & {
+	linkedGoals?: GoalBoard['goals'];
+};
 export type TaskPage = NonNullable<ReturnType<Views['task']>>;
 export type JobPage = NonNullable<ReturnType<Views['job']>>;
 export type TaskLine = ProjectPage['other_tasks'][number];

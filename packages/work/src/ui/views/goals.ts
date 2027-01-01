@@ -1,4 +1,3 @@
-import { reviewStep } from '../../clerk/intent.js';
 import type { Ctx } from '../app.js';
 import type { HomePage } from '../types.js';
 import type { GoalBoard, GoalChange } from '../../store/goals.js';
@@ -56,7 +55,7 @@ function controls(c: Ctx, g?: Item) {
 	const restrictions = field('Restrictions (one per line)', g?.restrictions.join('\n'));
 	restrictions.input.maxLength = 8000;
 	const decision = field('Decision needed (clear once resolved)', g?.decision);
-	const next = field('Next safe step', g?.next);
+	const note = g?.previous_note ? field('Earlier note', g.previous_note) : null;
 	const agent = h(
 		'select',
 		null,
@@ -66,7 +65,12 @@ function controls(c: Ctx, g?: Item) {
 		'select',
 		null,
 		h('option', { value: '' }, 'No project'),
-		...c.projects.map((p) => h('option', { value: p.id }, p.title))
+		...c.projects.map((p) =>
+			h('option', { value: p.id, selected: p.id === g?.project_id }, p.title)
+		),
+		g?.project_id && !c.projects.some((p) => p.id === g.project_id)
+			? h('option', { value: g.project_id, selected: true }, 'Previously linked project')
+			: null
 	);
 	const editor = h(
 		'details',
@@ -81,25 +85,26 @@ function controls(c: Ctx, g?: Item) {
 						e.preventDefault();
 						void save({
 							action: g ? 'revise' : 'create',
-							...(!g
-								? { agent: agent.value, ...(project.value ? { project_id: project.value } : {}) }
-								: {}),
+							...(!g ? { agent: agent.value } : {}),
 							outcome: outcome.input.value,
 							success: success.input.value,
 							restrictions: restrictions.input.value,
 							decision: decision.input.value,
-							...(g || next.input.value ? { next: next.input.value.trim() || reviewStep } : {})
+							...(project.value !== undefined && project.value !== (g?.project_id ?? '')
+								? { project_id: project.value }
+								: {}),
+							...(note ? { next: note.input.value.trim() } : {})
 						});
 					}
 				}
 			},
 			!g ? h('label', null, 'Agent', agent) : null,
-			!g ? h('label', null, 'Related project', project) : null,
+			h('label', null, 'Related project', project),
 			outcome.el,
 			success.el,
 			restrictions.el,
 			decision.el,
-			next.el,
+			note?.el,
 			h('button', { type: 'submit' }, g ? 'Save revision' : 'Create goal')
 		)
 	);
@@ -235,14 +240,19 @@ function card(c: Ctx, g: Item) {
 					g.receipt ? ' · ' + g.receipt : null
 				)
 			: null,
-		g.stage === 'dismissed'
-			? null
-			: h(
+		g.previous_note ? h('p', null, h('strong', null, 'Earlier note: '), g.previous_note) : null,
+		g.delivery_check ? h('p', { class: 'fw-waiting' }, g.delivery_check) : null,
+		g.evidence.length ? h('p', null, h('strong', null, 'Latest: '), g.evidence.at(-1)) : null,
+		g.options
+			.filter((o) => o.state === 'chosen')
+			.map((o) => h('p', null, h('strong', null, 'Chosen: '), o.title)),
+		g.options.some((o) => o.state === 'open')
+			? h(
 					'p',
-					null,
-					h('strong', null, 'Next: '),
-					suggested && !g.reason ? 'Choose whether to track. No action is approved.' : g.next
-				),
+					{ class: 'fw-meta' },
+					'Available ideas: ' + g.options.filter((o) => o.state === 'open').length
+				)
+			: null,
 		h(
 			'p',
 			{ class: 'fw-meta' },
@@ -305,57 +315,142 @@ function card(c: Ctx, g: Item) {
 	);
 }
 
-export function goalSections(c: Ctx, d: HomePage) {
-	const past = d.past.filter((g) => g.stage !== 'dismissed');
-	const dismissed = d.past.filter((g) => g.stage === 'dismissed');
-	const local = {
-		...c,
-		owner: d.owner,
-		agents: d.agents,
-		projects: [...d.board.moving, ...d.board.waiting].filter((x) => x.kind === 'project')
-	};
-	return [
-		section(
-			'Goals',
-			d.goals.length,
+function optionCard(c: Ctx, g: Item, o: Item['options'][number]) {
+	const alert = h('p', { role: 'alert', class: 'fw-error' });
+	const action = (label: string, action: GoalChange['action']) =>
+		h(
+			'button',
+			{
+				type: 'button',
+				on: {
+					click: async () => {
+						try {
+							await c.change({ id: g.id, expected_version: g.version, action, option_id: o.id });
+						} catch (e) {
+							alert.textContent = (e as Error).message;
+						}
+					}
+				}
+			},
+			label
+		);
+	const chosen = o.state === 'chosen';
+	const review = o.state === 'review';
+	const project = c.projects.find((p) => p.id === g.project_id);
+	return h(
+		'article',
+		{ class: 'fw-card fw-option', 'data-option': o.id },
+		h('p', { class: 'fw-meta' }, dotted(project?.title, cardSummary(g).title, who(o.by))),
+		h('h4', { class: 'fw-card-title' }, o.title),
+		h('p', null, o.why),
+		g.restrictions.map((r) => h('p', { class: 'fw-waiting' }, r)),
+		review
+			? h('p', { class: 'fw-waiting' }, 'On hold. Review changes before choosing again.')
+			: null,
+		g.delivery_check ? h('p', { class: 'fw-waiting' }, g.delivery_check) : null,
+		h(
+			'div',
+			{ class: 'fw-meta' },
+			sessionChip(c, o.source.session, o.source.at),
+			!chosen ? ' · Expires ' + dayTime(o.expires) : null
+		),
+		h(
+			'div',
+			{ class: 'fw-goal-controls' },
+			chosen
+				? action('Undo choice', 'put_back')
+				: !g.delivery_check
+					? action(review ? 'Choose again' : 'Choose', 'choose')
+					: null,
+			!chosen ? action('Later (1 day)', 'later_option') : null,
+			action('Dismiss', 'dismiss_option'),
+			alert
+		)
+	);
+}
+
+export function briefing(c: Ctx, d: HomePage) {
+	const projects = [...d.board.moving, ...d.board.waiting].filter((x) => x.kind === 'project');
+	const local = { ...c, owner: d.owner, agents: d.agents, projects };
+	const pending = d.goals.filter((g) => g.decision || g.delivery_check);
+	const options = d.goals.flatMap((g) => g.options.map((o) => ({ g, o })));
+	const open = options.filter(({ o }) => o.state === 'open');
+	const held = options.filter(({ o }) => o.state === 'review');
+	const chosen = options.filter(({ o }) => o.state === 'chosen');
+	const linked = (id: string) => d.goals.filter((g) => g.project_id === id);
+	const loose = d.goals.filter((g) => !projects.some((p) => p.id === g.project_id));
+	const focus = (g: Item) =>
+		h(
+			'button',
+			{
+				type: 'button',
+				on: {
+					click: (e) => {
+						const el = (e.currentTarget as Element)
+							.closest('.fw-home')
+							?.querySelector<HTMLElement>('[data-goal-id="' + g.id + '"]');
+						el?.scrollIntoView({ block: 'center' });
+						el?.focus();
+					}
+				}
+			},
+			cardSummary(g).title
+		);
+	const show = ({ g, o }: (typeof options)[number]) => optionCard(local, g, o);
+	return {
+		pending: pending.map((g) =>
+			h(
+				'article',
+				{ class: 'fw-need' },
+				h(
+					'div',
+					{ class: 'fw-meta' },
+					dotted(projects.find((p) => p.id === g.project_id)?.title, who(g.agent))
+				),
+				focus(g),
+				g.decision ? h('p', null, g.decision) : null,
+				g.delivery_check ? h('p', null, g.delivery_check) : null
+			)
+		),
+		linked: (id: string) => linked(id).map((g) => card(local, g)),
+		loose: loose.map((g) => card(local, g)),
+		newGoal: controls(local),
+		choices: section(
+			'What could we do?',
+			open.length + d.suggestions.length,
 			{ dot: 'accent' },
 			h(
 				'p',
 				{ class: 'fw-meta' },
-				'Track outcomes across conversations. “This conversation” is OpenClaw’s session goal; Work never starts or resumes it.'
+				'Choose a direction or track a new suggestion. Neither starts work or gives permission to act.'
 			),
-			d.coverage ? h('p', { class: 'fw-banner', role: 'status' }, d.coverage) : null,
-			controls(local),
-			d.goals.length ? d.goals.map((g) => card(local, g)) : empty('No active goals.'),
-			past.length
-				? h(
-						'details',
-						null,
-						h('summary', null, 'Finished and cancelled'),
-						past.map((g) => card(local, g))
-					)
+			open.map(show),
+			d.suggestions.length ? h('h3', null, 'Suggestions to track') : null,
+			d.suggestions.map((g) => card(local, g)),
+			!open.length && !d.suggestions.length ? empty('No open suggestions.') : null,
+			held.length
+				? h('details', null, h('summary', null, 'On hold · ' + held.length), held.map(show))
 				: null
 		),
-		section(
-			'Suggestions',
-			d.suggestions.length,
-			{ dot: 'muted' },
-			h(
-				'p',
-				{ class: 'fw-meta' },
-				'Tracking never approves an action. Later hides an idea for a day without extending its expiry.'
-			),
-			d.suggestions.length
-				? d.suggestions.map((g) => card(local, g))
-				: empty('No open suggestions.'),
-			dismissed.length
+		chosen: chosen.length
+			? section(
+					'Your choices',
+					chosen.length,
+					{},
+					h('p', { class: 'fw-meta' }, 'Saved for discussion. No action approved.'),
+					chosen.map(show)
+				)
+			: null,
+		history: ['Finished and cancelled', 'Dismissed suggestions'].map((label, i) => {
+			const list = d.past.filter((g) => (g.stage === 'dismissed') === (i === 1));
+			return list.length
 				? h(
 						'details',
 						null,
-						h('summary', null, 'Dismissed suggestions'),
-						dismissed.map((g) => card(local, g))
+						h('summary', null, label),
+						list.map((g) => card(local, g))
 					)
-				: null
-		)
-	];
+				: null;
+		})
+	};
 }

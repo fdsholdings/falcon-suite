@@ -185,11 +185,7 @@ export class Views {
 	board(person: string = this.owner): { moving: Card[]; waiting: Card[]; done: DoneRow[] } {
 		const now = this.now();
 		const weekAgo = new Date(Date.parse(now) - WEEK).toISOString();
-		const needs = new Set(
-			this.needsYou(person)
-				.map((n) => n.about?.id)
-				.filter(Boolean) as string[]
-		);
+		// Keep work in the overview even when a separate decision is waiting.
 		const cards: Card[] = [];
 		// Jobs.
 		for (const j of this.all<{
@@ -250,7 +246,7 @@ export class Views {
 			const finished =
 				(c.total > 0 && c.open === 0 && ms.every((m) => m.status === 'achieved')) ||
 				(ms.length > 0 && ms.every((m) => m.status === 'achieved') && (c.open ?? 0) === 0);
-			if (finished) continue;
+			if (finished && !this.needsYou(person).some((n) => n.about?.id === p.id)) continue;
 			const cur = ms.find((m) => m.status === 'open');
 			const waitingTask =
 				(c.open ?? 0) > 0 && c.waiting === c.open
@@ -306,9 +302,7 @@ export class Views {
 				sessions: this.sessions(t.id).length,
 				last_activity: this.lastActivity(t.id, t.updated_at)
 			});
-		const shown = cards
-			.filter((c) => !needs.has(c.id))
-			.sort((a, b) => b.last_activity.localeCompare(a.last_activity));
+		const shown = cards.sort((a, b) => b.last_activity.localeCompare(a.last_activity));
 		const done: DoneRow[] = [
 			...this.all<{ id: string; title: string; at: string }>(
 				`SELECT t.id, d.title, t.updated_at AS at FROM task t JOIN task_definition d ON d.task_id = t.id AND d.rev = t.definition_rev

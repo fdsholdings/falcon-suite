@@ -76,11 +76,24 @@ export const contract = defineFeatureContract({
 		goal: {
 			kind: 'action',
 			description:
-				'Record progress on an active goal (action progress, id and expected_version from fredbot_work_read view=goals; evidence, next safe step, or a new decision). Only the person can create, revise, adopt, postpone, dismiss, cancel or verify completion here. Never starts work, changes permissions or controls the OpenClaw session goal.',
+				'Record progress on an active goal (action progress, id and expected_version from fredbot_work_read view=goals; evidence, a pending decision, or optional ideas. Suggest zero or more distinct choices grounded in current work, each with a concrete benefit. Check restrictions first; keep choices separate from approvals). Only the person can create, revise, adopt, postpone, dismiss, cancel or verify completion here. Never starts work, changes permissions or controls the OpenClaw session goal.',
 			input: Type.Object(
 				{
 					action: Type.String({
-						enum: ['progress', 'create', 'revise', 'track', 'later', 'dismiss', 'cancel', 'finish']
+						enum: [
+							'progress',
+							'create',
+							'revise',
+							'track',
+							'later',
+							'dismiss',
+							'cancel',
+							'finish',
+							'choose',
+							'put_back',
+							'dismiss_option',
+							'later_option'
+						]
 					}),
 					id: Type.Optional(Id),
 					expected_version: Type.Optional(Type.Integer({ minimum: 1 })),
@@ -89,7 +102,22 @@ export const contract = defineFeatureContract({
 					outcome: Type.Optional(Str(2000, 'Outcome')),
 					success: Type.Optional(Str(2000, 'Success condition')),
 					restrictions: Type.Optional(Type.String({ maxLength: 8000 })),
-					next: Type.Optional(Str(2000, 'Next safe step')),
+					option_id: Type.Optional(Id),
+					ideas: Type.Optional(
+						Type.Array(
+							Type.Object(
+								{
+									title: Str(240, 'One possible action'),
+									why: Str(500, 'Why it could help, grounded in this goal')
+								},
+								{ additionalProperties: false }
+							),
+							{ maxItems: 10 }
+						)
+					),
+					next: Type.Optional(
+						Type.String({ maxLength: 2000, description: 'Legacy note. Use ideas for proposals.' })
+					),
 					decision: Type.Optional(Type.String({ maxLength: 2000 })),
 					evidence: Type.Optional(Str(2000, 'Evidence for the current success condition')),
 					checked_success: Type.Optional(Str(2000, 'Success condition the person verified')),
@@ -103,7 +131,7 @@ export const contract = defineFeatureContract({
 		read: {
 			kind: 'query',
 			description:
-				'Read Fredbot Work, the record of what your agents are doing for the person. view: goals (scoped goals, suggestions, history; tracking never grants approval) · home (what needs the person, what is in motion, what happened) · project, task, job (id) · search (text) · get (any id) · needs_you · help (command: the full input of one fredbot_work command).',
+				'Read Fredbot Work, the record of what your agents are doing for the person. view: goals (scoped goals, proposed options, choices, suggestions and history; neither choosing nor tracking grants approval) · home (what needs the person, what is in motion, what happened) · project, task, job (id) · search (text) · get (any id) · needs_you · help (command: the full input of one fredbot_work command).',
 			input: Type.Object(
 				{
 					view: Lit(VIEWS),

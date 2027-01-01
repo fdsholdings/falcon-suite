@@ -232,6 +232,16 @@ export const columns = (main: Child[], aside: Child[]) =>
  * Needs you. On Home each item is a card naming the item it concerns; on an item's own page it is a
  * row with the session on the right.
  */
+function choices(n: NeedsYouItem) {
+	if (n.kind !== 'decision' || !n.options?.length) return null;
+	return h(
+		'ul',
+		null,
+		n.options.map((o) =>
+			h('li', null, o.label, o.id === n.recommendation ? ' · Recommended' : null)
+		)
+	);
+}
 export function needsYou(c: Ctx, items: NeedsYouItem[], opts: { page?: string } = {}) {
 	if (opts.page === undefined)
 		return h(
@@ -243,6 +253,7 @@ export function needsYou(c: Ctx, items: NeedsYouItem[], opts: { page?: string } 
 					{ class: 'fw-need' },
 					n.about ? h('h3', { class: 'fw-need-title' }, itemLink(c, n.about)) : null,
 					h('p', { class: 'fw-need-prompt' }, n.prompt),
+					choices(n),
 					n.session
 						? h(
 								'div',
@@ -277,7 +288,8 @@ export function needsYou(c: Ctx, items: NeedsYouItem[], opts: { page?: string } 
 					n.about && n.about.id !== opts.page
 						? h('div', { class: 'fw-need-about' }, itemLink(c, n.about))
 						: null,
-					h('p', { class: 'fw-need-prompt' }, n.prompt)
+					h('p', { class: 'fw-need-prompt' }, n.prompt),
+					choices(n)
 				),
 				n.session ? sessionChip(c, n.session, n.since) : null
 			)

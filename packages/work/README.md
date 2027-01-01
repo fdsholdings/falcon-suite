@@ -1,22 +1,33 @@
 # Fredbot Work
 
-Track an outcome across conversations without starting a run. Open **Fredbot Work → Goals**,
-choose **New goal**, or tell your agent “Track a goal: prepare a preview for review only.”
-Set the success condition, restrictions, decision needed and next safe step. Link an existing
-project if it helps. Expand **Evidence and history** to see what changed and where it came from.
+Open Work to see what needs a decision, what’s happening across projects and agents,
+and what you could do next. The overview covers recorded work. It can miss conversations;
+recent activity shows up to 30 entries. Search or open a project for more context.
 
+- **Needs you** brings together questions, alternatives, decisions and delivery checks.
+  Work that needs a decision stays visible in its project.
+- **What’s happening** shows projects, jobs and standalone tasks alongside tracked outcomes.
+  Choose **New goal** or say “Track a goal: prepare a preview for review only.”
+  Link a project on creation or later under **Revise**. Unlinked goals stay visible.
+- **What could we do?** collects options from across goals. An agent can offer several
+  ideas with reasons through its progress tool, or leave a goal without any. **Choose**
+  records a direction for later conversations. It starts nothing and grants no permission.
+  Each idea has separate controls. **Later** hides it for one day. Unchosen ideas expire
+  after seven days by default, sooner for a short-lived request. **Undo choice** returns
+  an idea to the available list if still current. See **Evidence and history** for changes.
 - **Suggestions** are requests or ideas, not approvals. **Track** adopts one, **Later** hides it
   for a day without extending its expiry, and **Dismiss** moves it to **Dismissed suggestions**.
   Repeating the same idea does not bring it back. You can explicitly track it as a new goal.
   Nothing is sent or scheduled.
-- **Revise** changes the record. Clear **Next safe step** to replace an obsolete step with
-  “Review restrictions.” Unconfirmed delivery still requires a check before retrying.
+- **Revise** updates the outcome, success condition, project, restrictions or decision.
+  An earlier note is never an approved plan. A change to the scope or a failed delivery
+  puts prior options and choices on hold. Confirm delivery independently before retrying.
   **Finish** requires evidence for the current success condition
   and no pending decision. Failed or unconfirmed delivery also needs an independent receipt.
   **Cancel goal** ends tracking; it does not stop a running agent.
 - **This conversation** is OpenClaw’s session goal. Only OpenClaw starts, resumes or stops it.
-- **Needs you**, the activity board, project, job and task details, search and recent history remain
-  available. In the original private conversation, use `Answer <id>: <answer>` for an open
+- Open an activity item for its details. In the original private conversation,
+  use `Answer <id>: <answer>` for an open
   question or `Decide <id>: <option-id>` for a pending choice. A bare “yes” does not decide one.
 
 ## How continuity works

@@ -292,7 +292,7 @@ for (const admission of ['write', 'end']) {
 		assert.deepEqual(suggestions, []);
 		const [goal] = goals;
 		assert.equal(goal.delivery, 'failed');
-		assert.match(goal.next, /before any retry/);
+		assert.match(goal.delivery_check, /before any retry/);
 		assert.equal(
 			goal.history.filter((entry) => entry.change === 'Delivery failed to review').length,
 			1

@@ -672,7 +672,19 @@ const feature = defineFeaturePlugin({
 							owner: actor.id
 						};
 					}
-					case 'project':
+					case 'project': {
+						if (!i.id) return { error: 'id_required' };
+						const project = w.views.project(i.id);
+						if (!project) return { error: 'not_found' };
+						// Never attach a private outcome to a shared project record.
+						const scope = actor.kind === 'human' ? actor.id : sourceFor(context);
+						return {
+							...project,
+							linkedGoals: scope
+								? w.goals.list(scope).goals.filter((g) => g.project_id === i.id)
+								: []
+						};
+					}
 					case 'task':
 					case 'job':
 						return i.id

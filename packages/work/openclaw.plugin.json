@@ -20,9 +20,9 @@
     "onStartup": true
   },
   "controlUi": {
-    "entry": "dist/control-ui/66106bee21b0389795bbe7d0a63a9126e9484752bc0e3fcf8d4712a209e13412/index.js",
+    "entry": "dist/control-ui/a631ec64a181feb6f033c1b775da53aa3d16398e71b0cfb5580b8882b7406978/index.js",
     "styles": [
-      "dist/control-ui/66106bee21b0389795bbe7d0a63a9126e9484752bc0e3fcf8d4712a209e13412/index.css"
+      "dist/control-ui/a631ec64a181feb6f033c1b775da53aa3d16398e71b0cfb5580b8882b7406978/index.css"
     ]
   },
   "legacyPluginIds": [

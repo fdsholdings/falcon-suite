@@ -267,43 +267,36 @@ button.fw-session:hover {
 }
 
 /* Board */
-.fw-board {
+.fw-effort,
+.fw-option {
 	display: grid;
-	grid-template-columns: repeat(3, minmax(0, 1fr));
-	gap: var(--space-5);
-	align-items: start;
-}
-@media (max-width: 1000px) {
-	.fw-board {
-		grid-template-columns: minmax(0, 1fr);
-	}
-}
-.fw-column {
-	display: grid;
-	gap: var(--space-3);
-	padding: var(--space-4);
-	border: 1px solid var(--border);
-	border-radius: var(--radius-md);
-	background: color-mix(in srgb, var(--bg-hover) 45%, transparent);
-}
-.fw-column-title {
-	display: flex;
-	align-items: baseline;
+	min-width: 0;
 	gap: var(--space-2);
-	color: var(--text-strong);
-	font-size: var(--control-ui-text-md);
+	overflow-wrap: anywhere;
+}
+.fw-effort .fw-goal {
+	margin-inline-start: var(--space-4);
+	border-inline-start: 3px solid var(--accent);
+}
+.fw-effort .fw-card,
+.fw-home .fw-section,
+.fw-goal,
+.fw-home .fw-need {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.fw-option .fw-goal-controls button:first-of-type {
 	font-weight: 600;
 }
-.fw-column-count {
-	color: var(--muted);
-	font-weight: 500;
-}
-.fw-column-body {
-	display: grid;
-	gap: var(--space-3);
-}
-.fw-column .fw-empty {
-	padding: var(--space-1) 0;
+.fw-need button {
+	border: none;
+	background: none;
+	font: inherit;
+	font-weight: 600;
+	text-align: start;
+	padding: 0;
+	color: var(--accent);
+	cursor: pointer;
 }
 .fw-card,
 .fw-done-row {

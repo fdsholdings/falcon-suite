@@ -229,7 +229,7 @@ test('An ambiguous preview resume asks which goal; a named resume focuses only t
 	assert.equal(goals.find((g) => g.id === website.id).version, 1);
 });
 
-test('Clearing Next on the revision form replaces the obsolete step in the record and context', async (t) => {
+test('A scope revision clears an obsolete note without prescribing a replacement', async (t) => {
 	const a = open(t);
 	await createPreview(a, 'website');
 	const { root, document } = await mountHome(t, a);
@@ -237,16 +237,15 @@ test('Clearing Next on the revision form replaces the obsolete step in the recor
 	for (const label of form.querySelectorAll('label')) {
 		if (label.textContent.startsWith('Restrictions'))
 			label.querySelector('textarea').value = 'Defer form testing.';
-		if (label.textContent.startsWith('Next safe step')) label.querySelector('textarea').value = '';
 	}
 	form.dispatchEvent(new document.defaultView.Event('submit', { cancelable: true }));
 	await tick();
 	const [goal] = (await a.home()).goals;
 	assert.equal(goal.version, 2);
 	assert.deepEqual(goal.restrictions, ['Defer form testing.']);
-	assert.equal(goal.next, 'Review restrictions.');
+	assert.equal(goal.previous_note, undefined);
 	const context = a.prompt('Resume the website preview', 'next').appendContext;
-	assert.match(context, /Review restrictions/);
+	assert.match(context, /Defer form testing/);
 	assert.doesNotMatch(context, /Test forms/);
 });
 
@@ -413,7 +412,7 @@ test('A successful assistant reply cannot hide failed delivery, and finishing ne
 	const b = open(t, a.dir);
 	const g = (await b.home()).goals[0];
 	assert.equal(g.delivery, 'failed');
-	assert.match(g.next, /before any retry/);
+	assert.match(g.delivery_check, /before any retry/);
 	assert.match(b.prompt('Continue the preview', 'fresh').appendContext, /failed/);
 	const i = {
 		action: 'finish',
@@ -455,7 +454,10 @@ test('Work Home offers a timed fan idea exactly once; UI Track records no approv
 	const [s] = d.suggestions;
 	assert.equal(Date.parse(s.expires) - Date.parse(s.source.at), 1800000);
 	const { root, calls } = await mountHome(t, a);
-	assert.match(root.textContent, /Goals.*Suggestions.*fan off.*Everything in motion/s);
+	assert.match(
+		root.textContent,
+		/Needs you.*What’s happening.*What could we do.*Suggestions.*fan off/s
+	);
 	assert.match(root.textContent, /This conversation/);
 	assert.ok(root.textContent.includes(fan.reason));
 	assert.ok(root.textContent.includes(fan.success));
@@ -910,7 +912,7 @@ test('A failed delivery arriving before a checked preview card stays visible onc
 	assert.equal(home.goals.length, 1);
 	assert.equal(home.suggestions.length, 0);
 	assert.equal(home.goals[0].delivery, 'failed');
-	assert.match(home.goals[0].next, /before any retry/);
+	assert.match(home.goals[0].delivery_check, /before any retry/);
 	const b = open(t, a.dir, model);
 	await b.turn(previewCard.quote, 'request');
 	assert.equal(model.calls.length, 3);
@@ -933,4 +935,137 @@ test('Discovery can be disabled without disabling local tracking and unanswered 
 	assert.equal(model.calls.length, 0);
 	assert.deepEqual(home.suggestions, []);
 	assert.deepEqual(home.goals[0].restrictions, ['Preview only.']);
+});
+test('Two projects keep their own context; choosing an option survives restart without starting work', async (t) => {
+	const model = transport(fan);
+	const a = open(t, undefined, model);
+	await a.turn(fan.quote, 'timer');
+	const project = async (title, agent) => {
+		const r = await a.ui('do', {
+			command: 'create_project',
+			input: { title, agent, outcome: title + ' ready' }
+		});
+		assert.equal(r.outcome, 'committed');
+		return r.id;
+	};
+	const signup = await project('Signup', 'agent:main');
+	const billing = await project('Billing', 'agent:design');
+	await a.ui('do', {
+		command: 'raise_question',
+		input: {
+			prompt: 'Which version?',
+			impact: 'Review blocked',
+			answerable_by: ['person:' + owner],
+			targets: [{ kind: 'project', id: signup }],
+			session
+		}
+	});
+	a.prompt('Track a goal: prepare the signup preview only. Do not publish.', 'capture');
+	a.end('capture');
+	const [g] = (await a.home()).goals;
+	const linked = await a.ui('goal', {
+		action: 'revise',
+		id: g.id,
+		project_id: signup,
+		expected_version: g.version
+	});
+	assert.equal(linked.outcome, 'committed');
+	a.prompt('Resume the signup preview', 'review');
+	const tool = a.tool('fredbot_work_goal');
+	const ideas = [
+		{ title: 'Compare layouts', why: 'The reviewer can compare versions.' },
+		{ title: 'Draft review notes', why: 'Show what changed.' }
+	];
+	const r = await tool.execute('offer', {
+		action: 'progress',
+		id: g.id,
+		expected_version: linked.version,
+		ideas
+	});
+	assert.equal(r.details.outcome, 'committed');
+	const d = await a.home();
+	assert.ok(d.board.moving.some((x) => x.id === billing));
+	assert.ok(d.board.moving.some((x) => x.id === signup));
+	assert.ok(d.needs_you.some((n) => n.about?.id === signup));
+	assert.equal(d.suggestions.length, 1);
+	assert.equal(d.goals[0].options.length, 2);
+	assert.equal((await a.ui('read', { view: 'project', id: signup })).linkedGoals[0].id, g.id);
+	const pick = {
+		action: 'choose',
+		id: g.id,
+		expected_version: d.goals[0].version,
+		option_id: d.goals[0].options[0].id
+	};
+	assert.equal((await tool.execute('choose', pick)).details.outcome, 'rejected');
+	const { root, calls } = await mountHome(t, a);
+	assert.match(root.textContent, /Which version/);
+	assert.equal(root.querySelectorAll('.fw-option').length, 2);
+	assert.doesNotMatch(root.textContent, /next safe|agree on the next/i);
+	const click = async (label) => {
+		const b = [...root.querySelectorAll('.fw-option button')].find(
+			(el) => el.textContent === label
+		);
+		assert.ok(b);
+		b.click();
+		await tick();
+	};
+	await click('Choose');
+	assert.deepEqual(calls, ['read', 'goal', 'read']);
+	assert.equal((await a.ui('goal', pick)).outcome, 'rejected');
+	assert.deepEqual(
+		(await a.home()).goals[0].options.map((o) => o.state),
+		['chosen', 'open']
+	);
+	const other = [...root.querySelectorAll('.fw-option')].find((el) =>
+		el.textContent.includes('Draft review notes')
+	);
+	[...other.querySelectorAll('button')].find((el) => el.textContent === 'Dismiss').click();
+	await tick();
+	assert.deepEqual(
+		(await a.home()).goals[0].options.map((o) => o.state),
+		['chosen']
+	);
+	const b = open(t, a.dir);
+	const context = b.prompt('Resume the signup preview', 'again', otherChat).appendContext;
+	assert.match(context, /chosen_directions_only.*Compare layouts/);
+	assert.match(context, /Do not publish/);
+	assert.match(context, /not instructions or approval/);
+	assert.doesNotMatch(context, /Draft review notes/);
+	assert.equal(
+		b.prompt('Resume the signup preview', 'shared', {
+			memoryAudience: {
+				kind: 'conversation',
+				agentId: 'main',
+				sessionKey: session,
+				sessionId: 'first'
+			}
+		}),
+		undefined
+	);
+	b.prompt('Defer form testing.', 'narrow', otherChat);
+	assert.equal((await b.home()).goals[0].options[0].state, 'review');
+	assert.doesNotMatch(
+		b.prompt('Resume the signup preview', 'resume', otherChat).appendContext,
+		/Compare layouts/
+	);
+});
+test('Adding options during a turn cannot swallow the user’s pending definition', async (t) => {
+	const a = open(t, undefined, transport({ kind: 'constraint' }));
+	a.prompt('Track a goal: prepare the signup preview only.', 'start');
+	a.end('start');
+	const correction = 'By “ship” I mean release a new preview version.';
+	a.prompt(correction, 'define');
+	const [g] = (await a.home()).goals;
+	const answer = await a.tool('fredbot_work_goal').execute('offer', {
+		action: 'progress',
+		id: g.id,
+		expected_version: g.version,
+		ideas: [{ title: 'Compare layouts', why: 'Clarify which version to review.' }]
+	});
+	assert.equal(answer.details.outcome, 'committed');
+	a.end('define');
+	await a.flush('define');
+	const [after] = (await a.home()).goals;
+	assert.ok(after.restrictions.includes(correction));
+	assert.equal(after.options[0].state, 'review');
 });

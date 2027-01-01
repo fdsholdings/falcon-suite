@@ -38,8 +38,6 @@ const tracking = /^(?:please )?track (?:a |this )?(?:goal|outcome):\s*/i;
 const cancellation =
 	/^(?:please |actually[,:]? |let's )*(?:cancel|never ?mind|forget|drop|stop working on|scrap|abandon|disregard)\b/i;
 
-export const reviewStep = 'Review restrictions.';
-
 export function title(text: string) {
 	return text
 		.trim()

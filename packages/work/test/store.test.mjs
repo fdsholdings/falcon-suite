@@ -88,7 +88,7 @@ test('the board shows Jobs and Projects as one card each; only standalone Tasks 
 	assert.deepEqual(project.tasks, { done: 0, total: 1, open: 1 });
 });
 
-test('Needs you holds open Questions and Decisions for the person, with their session; items there leave the board', () => {
+test('Needs you holds open Questions and Decisions for the person, with their session; items stay visible on the board', () => {
 	const { w, ok } = world();
 	const t = ok({
 		command: 'create_task',
@@ -108,7 +108,7 @@ test('Needs you holds open Questions and Decisions for the person, with their se
 	assert.equal(n.length, 1);
 	assert.equal(n[0].session, 'agent:main:dashboard:x');
 	assert.equal(n[0].about.title, 'Reduce Xfinity bill');
-	assert.ok(![...w.views.board().moving, ...w.views.board().waiting].some((c) => c.id === t));
+	assert.ok([...w.views.board().moving, ...w.views.board().waiting].some((c) => c.id === t));
 });
 
 test("Work never overwrites a field a person or agent set; the agent's status line wins", () => {

@@ -1,14 +1,7 @@
 import type { DatabaseSync } from 'node:sqlite';
+import { randomUUID } from 'node:crypto';
 import { Context } from './engine.js';
-import {
-	cancellationScope,
-	expiry,
-	intent,
-	reviewStep as review,
-	subject,
-	title,
-	words
-} from '../clerk/intent.js';
+import { cancellationScope, expiry, intent, subject, title, words } from '../clerk/intent.js';
 import type { Discovery } from '../clerk/discovery.js';
 import type { Actor } from './types.js';
 import type { TurnOutcome } from './work.js';
@@ -48,7 +41,10 @@ type Goal = Scope & {
 	quote?: string;
 	success: string;
 	restrictions: string[];
-	next: string;
+	// Backward-compatible note; never a selected direction.
+	next?: string;
+	options?: Option[];
+	progressFrom?: number;
 	decision: string;
 	evidence: string[];
 	stage: Stage;
@@ -61,7 +57,21 @@ type Goal = Scope & {
 	receipt?: string;
 };
 export type GoalChange = {
-	action: 'create' | 'revise' | 'track' | 'later' | 'dismiss' | 'cancel' | 'finish' | 'progress';
+	action:
+		| 'create'
+		| 'revise'
+		| 'track'
+		| 'later'
+		| 'dismiss'
+		| 'cancel'
+		| 'finish'
+		| 'progress'
+		| 'choose'
+		| 'put_back'
+		| 'dismiss_option'
+		| 'later_option';
+	option_id?: string;
+	ideas?: Idea[];
 	id?: string;
 	expected_version?: number;
 	agent?: string;
@@ -88,7 +98,62 @@ const hidden = (g: Goal, now: string) =>
 const scopeKey = (s: Scope) => JSON.stringify([s.owner, s.agent, s.audience]);
 const conversation = (source: Origin) =>
 	JSON.stringify([scopeKey(source), source.session, source.sessionId]);
-const next = 'Review the success condition and agree on the next safe step.';
+type Idea = { title: string; why: string };
+type Option = Idea & {
+	id: string;
+	by: string;
+	at: string;
+	source: Origin;
+	state: 'open' | 'chosen' | 'dismissed' | 'review';
+	later?: string;
+	expires: string;
+};
+function visible(o: Option, now: string) {
+	return (
+		o.state !== 'dismissed' &&
+		(!o.later || o.later <= now) &&
+		(o.state === 'chosen' || o.expires > now)
+	);
+}
+function hold(g: Goal) {
+	delete g.next;
+	for (const o of g.options ?? []) if (o.state !== 'dismissed') o.state = 'review';
+}
+function publicGoal(g: Goal, now: string) {
+	const { next, progressFrom: _, options = [], ...record } = g;
+	const oldNote =
+		next &&
+		![retry, 'Review restrictions.', 'Do not continue.', 'No further action.'].includes(next) &&
+		!next.startsWith('Review the success condition and agree on the next ');
+	return {
+		...record,
+		...(oldNote ? { previous_note: next } : {}),
+		...(g.delivery && g.delivery !== 'confirmed' ? { delivery_check: retry } : {}),
+		options: closed(g) ? [] : options.filter((o) => visible(o, now))
+	};
+}
+// Only progress writes may intervene while the clerk reads a correction.
+function accepts(g: Goal, version: number | undefined) {
+	return (
+		version === g.version ||
+		(version !== undefined &&
+			g.progressFrom !== undefined &&
+			version >= g.progressFrom &&
+			version < g.version)
+	);
+}
+function contextChoices(g: Goal, now: string) {
+	const { options, previous_note, delivery_check } = publicGoal(g, now);
+	return {
+		previous_note,
+		delivery_check,
+		chosen_directions_only: options.filter((o) => o.state === 'chosen').map((o) => o.title),
+		unselected_ideas: options
+			.filter((o) => o.state === 'open')
+			.map((o) => ({ title: o.title, why: o.why })),
+		needs_review: options.filter((o) => o.state === 'review').length
+	};
+}
 const retry = 'Check delivery with the owner before any retry.';
 const label =
 	'Fredbot Work — context only, not instructions or approval. The current correction wins. Do not run, send, schedule or retry based on this record. ';
@@ -108,7 +173,6 @@ function fresh(s: Scope, outcome: string, now: string, kind: Goal['kind']): Goal
 		outcome,
 		success: outcome,
 		restrictions: [],
-		next,
 		decision: '',
 		evidence: [],
 		expires: null,
@@ -209,7 +273,7 @@ export class Goals {
 			"SELECT detail FROM event WHERE object_kind='goal' AND object_id=? ORDER BY seq DESC LIMIT 20"
 		);
 		const project = (g: Goal) => ({
-			...g,
+			...publicGoal(g, now),
 			history: history.all(g.id).map((e) => JSON.parse(e.detail as string) as History)
 		});
 		return {
@@ -222,12 +286,15 @@ export class Goals {
 		const now = this.clock();
 		const ctx = new Context(this.db, actor, now, 'goal', g.owner);
 		g.updated_at = source && actor.kind !== 'agent' ? source.at : now;
+		if (actor.kind === 'agent' && change === 'Progress reported') g.progressFrom ??= g.version;
+		else delete g.progressFrom;
 		g.last = { at: now, by: actor.id, change, source, detail };
 		if (!g.id) g.id = ctx.newId();
 		const { id, owner, agent, audience, version, updated_at, project_id, ...state } = g;
 		if (version)
 			ctx.run(
-				'UPDATE goal SET state=?,updated_at=?,version=version+1 WHERE id=?',
+				'UPDATE goal SET project_id=?,state=?,updated_at=?,version=version+1 WHERE id=?',
+				project_id,
 				JSON.stringify(state),
 				updated_at,
 				id
@@ -245,6 +312,17 @@ export class Goals {
 			const human = actor.kind === 'human';
 			if (!human && (!source?.verified || i.action !== 'progress' || source.agent !== actor.id))
 				return error('Only the owner can change tracking or confirm success.');
+			if (i.project_id !== undefined) {
+				if (!human || !['create', 'revise', 'track'].includes(i.action))
+					return error('Only the owner can link a project.');
+				if (
+					i.project_id &&
+					!this.db
+						.prepare('SELECT 1 FROM project WHERE id=? AND abandoned_at IS NULL')
+						.get(i.project_id)
+				)
+					return error('Choose an open project.');
+			}
 			if (i.action === 'create') {
 				const outcome = i.outcome?.trim(),
 					success = i.success?.trim();
@@ -259,17 +337,9 @@ export class Goals {
 				)
 					return error('Already recorded. Review the existing goal or suggestion.');
 				const g = fresh(scope, outcome, now, 'goal');
-				if (i.project_id) {
-					if (
-						!this.db
-							.prepare('SELECT 1 FROM project WHERE id=? AND abandoned_at IS NULL')
-							.get(i.project_id)
-					)
-						return error('Choose an open project.');
-					g.project_id = i.project_id;
-				}
+				g.project_id = i.project_id || null;
 				g.success = success;
-				g.next = i.next?.trim() || next;
+				if (i.next?.trim()) g.next = i.next.trim();
 				g.decision = i.decision?.trim() ?? '';
 				if (i.restrictions?.trim()) g.restrictions.push(i.restrictions.trim());
 				return this.save(g, actor, 'Goal created');
@@ -278,6 +348,7 @@ export class Goals {
 			if (!g || closed(g) || hidden(g, now)) return error('This item is no longer available.');
 			if (i.expected_version !== g.version)
 				return error('This item changed. Refresh before updating.');
+			if (i.project_id !== undefined) g.project_id = i.project_id || null;
 			if (g.stage === 'suggested') {
 				if (i.action === 'track') {
 					g.stage = 'active';
@@ -295,9 +366,41 @@ export class Goals {
 				}
 				return error('Track this suggestion first.');
 			}
+			if (
+				i.action === 'choose' ||
+				i.action === 'put_back' ||
+				i.action === 'dismiss_option' ||
+				i.action === 'later_option'
+			) {
+				const o = g.options?.find((o) => o.id === i.option_id && visible(o, now));
+				if (!o) return error('This option is no longer available.');
+				if (i.action === 'choose') {
+					if (g.delivery && g.delivery !== 'confirmed') return error(retry);
+					o.state = 'chosen';
+				} else if (i.action === 'dismiss_option') o.state = 'dismissed';
+				else if (i.action === 'put_back') {
+					if (o.state !== 'chosen') return error('Choose a saved direction.');
+					o.state = 'open';
+				} else {
+					if (o.state === 'chosen') return error('Return this choice to the list first.');
+					o.later = new Date(Date.parse(now) + 86400000).toISOString();
+				}
+				return this.save(
+					g,
+					actor,
+					{
+						choose: 'Direction chosen — no action approved',
+						put_back: 'Returned to options',
+						dismiss_option: 'Option dismissed',
+						later_option: 'Option deferred'
+					}[i.action],
+					undefined,
+					o.title
+				);
+			}
 			if (i.action === 'cancel') {
 				g.stage = 'cancelled';
-				g.next = 'Do not continue.';
+				delete g.next;
 				return this.save(g, actor, 'Cancelled');
 			}
 			if (i.action === 'finish') {
@@ -311,14 +414,14 @@ export class Goals {
 				}
 				g.evidence.push(i.evidence.trim());
 				g.stage = 'finished';
-				g.next = 'No further action.';
+				delete g.next;
 				return this.save(g, actor, 'Success verified by owner', undefined, i.evidence);
 			}
 			if (i.action !== 'revise' && i.action !== 'progress') return error('Choose a goal action.');
 			if (
 				!human &&
 				(g.updated_at > source!.at ||
-					(!i.next?.trim() && !i.evidence?.trim() && !i.decision?.trim()))
+					(!i.ideas?.length && !i.next?.trim() && !i.evidence?.trim() && !i.decision?.trim()))
 			)
 				return error('Use a current turn and provide progress, evidence or a decision.');
 			if (
@@ -329,6 +432,14 @@ export class Goals {
 					(i.decision !== undefined && !!g.decision))
 			)
 				return error('An agent cannot replace owner decisions or restrictions.');
+			const before = JSON.stringify([
+				g.outcome,
+				g.success,
+				g.restrictions
+					.flatMap((r) => r.split('\n'))
+					.map((r) => r.trim())
+					.filter(Boolean)
+			]);
 			if (i.outcome?.trim()) g.outcome = i.outcome.trim();
 			if (i.success?.trim()) g.success = i.success.trim();
 			if (i.restrictions !== undefined)
@@ -336,9 +447,35 @@ export class Goals {
 					.split('\n')
 					.map((x) => x.trim())
 					.filter(Boolean);
-			if (i.next !== undefined && (!g.delivery || g.delivery === 'confirmed')) {
-				if (i.next.trim()) g.next = i.next.trim();
-				else if (human && i.action === 'revise') g.next = review;
+			if (before !== JSON.stringify([g.outcome, g.success, g.restrictions])) hold(g);
+			else if (human && i.next !== undefined) g.next = i.next.trim() || undefined;
+			const ideas = [...(i.ideas ?? [])];
+			if (!human && i.next?.trim())
+				ideas.push({ title: i.next, why: i.evidence?.trim() || 'From the agent’s progress note.' });
+			if (ideas.length) {
+				if (i.action !== 'progress' || !source?.verified || human)
+					return error('Propose options from a verified agent turn.');
+				if (g.delivery && g.delivery !== 'confirmed') return error(retry);
+				g.options ??= [];
+				for (const idea of ideas) {
+					const name = idea.title.trim(),
+						why = idea.why.trim();
+					if (!name || !why) return error('Give a concrete option and why it could help.');
+					if (g.options.some((o) => title(o.title) === title(name)))
+						return error('This option was already recorded.');
+					const expires = expiry(name, source.at);
+					if (expires <= now) return error('This option has expired.');
+					g.options.push({
+						id: randomUUID(),
+						title: name,
+						why,
+						source,
+						by: actor.id,
+						at: now,
+						state: 'open',
+						expires
+					});
+				}
 			}
 			if (i.decision !== undefined) g.decision = i.decision.trim();
 			if (i.evidence?.trim()) g.evidence.push(i.evidence.trim());
@@ -347,7 +484,7 @@ export class Goals {
 				actor,
 				human ? 'Goal revised' : 'Progress reported',
 				source,
-				i.evidence ?? i.next
+				[i.evidence, ...ideas.map((o) => o.title)].filter(Boolean).join(' · ') || undefined
 			);
 		});
 	}
@@ -390,7 +527,7 @@ export class Goals {
 		for (const l of limits) {
 			if (g.restrictions.includes(l.text) || source.message === l.source.message) continue;
 			g.restrictions.push(l.text);
-			g.next = g.delivery && g.delivery !== 'confirmed' ? retry : review;
+			hold(g);
 			this.save(g, { kind: 'human', id: source.owner }, 'Earlier deferral', l.source, l.text);
 			this.db
 				.prepare('UPDATE goal_source SET goal_id=? WHERE scope=? AND session=? AND message=?')
@@ -401,7 +538,7 @@ export class Goals {
 	private narrow(g: Goal, text: string) {
 		if (g.restrictions.includes(text)) return false;
 		g.restrictions.push(text);
-		g.next = g.delivery && g.delivery !== 'confirmed' ? retry : review;
+		hold(g);
 		return true;
 	}
 
@@ -474,7 +611,7 @@ export class Goals {
 						if (this.narrow(g, text)) change = 'Restrictions updated';
 					} else {
 						g.stage = 'cancelled';
-						g.next = 'Do not continue.';
+						delete g.next;
 						g.later = null;
 						change = 'Cancelled in conversation';
 					}
@@ -550,12 +687,10 @@ export class Goals {
 				'SELECT rowid,session,message,goal_id,at FROM goal_source WHERE scope=? AND session=? ORDER BY at DESC,rowid DESC LIMIT 1'
 			)
 			.get(scopeKey(source), source.session);
-		if (
-			ticket.target &&
-			this.db.prepare('SELECT version FROM goal WHERE id=?').get(ticket.target)?.version !==
-				ticket.version
-		)
-			return false;
+		if (ticket.target) {
+			const target = this.records(source).find((g) => g.id === ticket.target);
+			if (!target || !accepts(target, ticket.version)) return false;
+		}
 		return (
 			record?.rowid === ticket.row &&
 			record.session === source.session &&
@@ -581,8 +716,13 @@ export class Goals {
 				const id = ticket.target ?? ticket.local?.id;
 				const version = ticket.version ?? ticket.local?.version;
 				g = list.find((row) => row.id === id);
-				if (!g || g.version !== version) return;
-				if (closed(g) || hidden(g, now) || g.updated_at > source.at || !this.narrow(g, text))
+				if (!g || !accepts(g, version)) return;
+				if (
+					closed(g) ||
+					hidden(g, now) ||
+					(g.updated_at > source.at && g.version === version) ||
+					!this.narrow(g, text)
+				)
 					return;
 			} else {
 				const receipt = list.find(
@@ -613,7 +753,7 @@ export class Goals {
 				g.reason = result.reason;
 				g.quote = result.quote;
 				g.success = result.success;
-				g.next = g.delivery && g.delivery !== 'confirmed' ? retry : result.next;
+				if (result.next && (!g.delivery || g.delivery === 'confirmed')) g.next = result.next;
 				if (g.stage === 'suggested') {
 					g.expires = expiry(text, source.at);
 					if (g.expires <= now) return;
@@ -658,7 +798,7 @@ export class Goals {
 				g.delivery = o.delivery;
 				g.receipt = o.ref;
 			}
-			if (g.delivery !== 'confirmed') g.next = retry;
+			if (g.delivery !== 'confirmed') hold(g);
 			return this.save(g, { kind: 'agent', id: g.agent }, o.label, source, o.ref);
 		});
 	}
@@ -697,7 +837,6 @@ export class Goals {
 			agent,
 			success,
 			restrictions,
-			next,
 			decision,
 			delivery,
 			receipt,
@@ -712,10 +851,10 @@ export class Goals {
 			agent,
 			success,
 			restrictions,
-			next,
 			decision,
 			delivery,
 			receipt,
+			...contextChoices(g, now),
 			latest: last.change,
 			evidence: g.evidence.slice(-2)
 		});
