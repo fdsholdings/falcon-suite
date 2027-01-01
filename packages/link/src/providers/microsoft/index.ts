@@ -19,7 +19,7 @@ const STORE = ['M365CLI_CONFIG_DIR', 'M365CLI_KEYRING_BACKEND'];
 // Microsoft's "administrator approval required" errors.
 const ADMIN_APPROVAL = /AADSTS(?:65001|90094)\b/;
 const ADMIN_MESSAGE =
-	'Your organization needs an administrator to approve Falcon Link before this account can connect.';
+	'Your organization needs an administrator to approve Fredbot Tools before this account can connect.';
 const selection = (a: Account) => a.external?.selection ?? a.id;
 // The hosted redirect works only for the provisioned Link client. Profiles in m365cli's own
 // store with another client use device-code sign-in.
@@ -263,18 +263,18 @@ const microsoft: ProviderModule = {
 			'--scope-workloads',
 			a.requested.join(','),
 			'--refresh-token-env',
-			'FALCON_LINK_LOGIN_REFRESH',
+			'FREDBOT_TOOLS_LOGIN_REFRESH',
 			'--no-input',
 			'--json'
 		];
-		if (secret) args.push('--client-secret-env', 'FALCON_LINK_LOGIN_SECRET');
+		if (secret) args.push('--client-secret-env', 'FREDBOT_TOOLS_LOGIN_SECRET');
 		await json(
 			host.tool(a),
 			args,
 			{
 				...host.env(a),
-				FALCON_LINK_LOGIN_REFRESH: token.refresh_token,
-				FALCON_LINK_LOGIN_SECRET: secret
+				FREDBOT_TOOLS_LOGIN_REFRESH: token.refresh_token,
+				FREDBOT_TOOLS_LOGIN_SECRET: secret
 			},
 			60000
 		);

@@ -2,7 +2,7 @@ import path from 'node:path';
 import { PLUGIN_ID } from '../identity.js';
 import { Audit } from '../store/audit.js';
 import { VaultOps } from '../store/ops.js';
-import { AUDIT_FILE, DATA_DIR } from '../store/paths.js';
+import { AUDIT_FILE } from '../store/paths.js';
 import { Vault, VaultUnavailable } from '../store/vault.js';
 
 /**
@@ -24,7 +24,7 @@ export function startVault(stateDir: string): Promise<VaultOps> {
 	const attempt = (async () => {
 		const vault = new Vault(stateDir);
 		await vault.open();
-		return new VaultOps(vault, new Audit(path.join(stateDir, DATA_DIR, AUDIT_FILE)));
+		return new VaultOps(vault, new Audit(path.join(vault.dataDir, AUDIT_FILE)));
 	})();
 	opened = attempt;
 	attempt.catch((error) => {
@@ -39,7 +39,7 @@ export function currentVault(): Promise<VaultOps> {
 	if (opened) return opened;
 	const dir = shared[KEY] ?? process.env.OPENCLAW_STATE_DIR;
 	if (!dir)
-		return Promise.reject(new VaultUnavailable('The Gateway has not started Falcon Vault yet'));
+		return Promise.reject(new VaultUnavailable('The Gateway has not started Fredbot Vault yet'));
 	return startVault(dir);
 }
 

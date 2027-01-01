@@ -67,7 +67,7 @@ export const STRIPE_LINK_CATALOG: Catalog = {
 	rows,
 	saved: {},
 	technical: [
-		'userinfo:read is always included so Link can confirm which Link account signed in.',
+		'userinfo:read is always included so Fredbot Tools can confirm which Link account signed in.',
 		'Scopes starting with source: are financial-data actions, requested with link-cli --source-actions.'
 	]
 };

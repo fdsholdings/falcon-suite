@@ -1,15 +1,15 @@
-# Falcon Link — specification
+# Fredbot Tools — specification
 
-Status: approved by Fred on 2026-10-22; refined on 2026-10-24. Preview implementation in progress.
+Status: approved on 2026-10-22; refined on 2026-10-24. Preview implementation in progress.
 
 ## Purpose
 
-Falcon Link is a separately installable suite plugin that makes known integrations easy to
+Fredbot Tools is a separately installable suite plugin that makes known integrations easy to
 connect and maintain. First integrations: **gogcli** and **m365cli** (under development).
 It wraps their existing installation and authentication capabilities rather than replacing
 their service clients or building a second OAuth/token implementation.
 
-## Requirements from Fred
+## Requirements
 
 - Each integration first shows whether its CLI is installed.
 - Show installed version and whether an update is available; provide an update action.
@@ -29,8 +29,8 @@ their service clients or building a second OAuth/token implementation.
 
 - No ready-made permission sets: people choose access per service.
 - No IT-administrator approval workflow. When Microsoft reports that administrator approval
-  is required, Link shows a plain message saying so.
-- Link installs the CLIs on Linux only and says so on the page. Sign-in is allowed on macOS
+  is required, Tools shows a plain message saying so.
+- Tools installs the CLIs on Linux only and says so on the page. Sign-in is allowed on macOS
   when the CLI is already installed.
 - Account facts are hidden only in group, channel and room conversations.
 
@@ -77,7 +77,7 @@ Each account has two independent user-selected metadata fields:
 
 Account facts come from verified provider login, user-selected metadata and CLI/provider
 readbacks. Never infer ownership or purpose from the email address. Provider scopes describe
-connection capabilities, not permission for an agent to act. Link adds no competing behavioral
+connection capabilities, not permission for an agent to act. Tools adds no competing behavioral
 instructions and writes no account inventory into AGENTS.md. Standing operating instructions
 continue to govern drafting/sending and all other service operations.
 
@@ -116,33 +116,33 @@ The exact operator-interface access model and storage contract need defining bef
 No customer installation, account authorization, client configuration changes or release is
 implied by approval of this specification.
 
-## HubSpot (approved by Fred 2026-10-28, issue #23)
+## HubSpot (approved 2026-10-28, https://github.com/fdsholdings/fredbot-suite/issues/23)
 
 - Third integration, through HubSpot's Agent CLI (`hubspot`, minimum 0.16.0) and only
   HubSpot's official Agent CLI skills.
-- Permissions are chosen on HubSpot's own consent page; Link reads back what was granted.
+- Permissions are chosen on HubSpot's own consent page; Tools reads back what was granted.
 - Two ways to connect: **Connect to HubSpot** (paste the code HubSpot shows) and **Use a
   service key** (labelled Admin; no per-user audit trail).
-- The CLI keeps updating itself; Link doesn't pin or block it.
+- The CLI keeps updating itself; Tools doesn't pin or block it.
 - The official skills are installed once into OpenClaw's shared skills directory for every
   agent. No per-agent picker and no limits on which agent uses the CLI.
 - Integrations are self-contained provider modules, so adding another is one new module.
-- Test on Alpha; contract checks so far are in `docs/link-qualification.md`.
+- Test in an isolated environment; contract checks so far are in `docs/link-qualification.md`.
 
-## Dropbox (requested by Fred 2026-10-29)
+## Dropbox (2026-10-29)
 
 Decisions (2026-10-29):
 
 - Fourth integration, through Dropbox's official CLI, dbxcli, not the Dropbox desktop sync app.
   Customers create a Dropbox user for their agent.
-- The Falcon Link Dropbox app allows every scope; Link decides which scopes each account
-  requests. Link signs in itself, because `dbxcli login` requests every scope the app allows.
+- The Fredbot Tools Dropbox app allows every scope; Tools decides which scopes each account
+  requests. Tools signs in itself, because `dbxcli login` requests every scope the app allows.
 - The permission form is for non-technical people: one row per area with a single choice in
   plain words, a collapsed team administration section for team admins, and scope names only
   under Technical details. No preset bundles.
-- The official Dropbox logo appears on the tile and next to Link's own "Sign in with Dropbox"
-  button, without implying that Dropbox endorses Falcon Link.
-- Removing an account deletes its dbxcli auth file; Link doesn't revoke tokens, matching the
+- The official Dropbox logo appears on the tile and next to Tools’ own "Sign in with Dropbox"
+  button, without implying that Dropbox endorses Fredbot Tools.
+- Removing an account deletes its dbxcli auth file; Tools doesn't revoke tokens, matching the
   other integrations.
 
 Dropbox fact that shapes the form: an authorization that includes any team scope is linked to
@@ -150,16 +150,16 @@ the team, not the person, and reaches a person's files only on their behalf. Tea
 administration is therefore a second sign-in that a team admin approves, saved in dbxcli's team
 slots of the same account file.
 
-## ZoomInfo (requested by Fred 2026-10-30)
+## ZoomInfo (2026-10-30)
 
 Decisions (2026-10-30):
 
 - Fifth integration, through ZoomInfo's official CLI, gtm (Zoominfo/gtm-ai-cli, MIT), and its
-  built-in sign-in app. Link doesn't register its own ZoomInfo app: ZoomInfo's app registration
-  accepts only approved vendor names, and Link doesn't use gtm's vendor name itself. Link runs
+  built-in sign-in app. Tools doesn't register its own ZoomInfo app: ZoomInfo's app registration
+  accepts only approved vendor names, and Tools doesn't use gtm's vendor name itself. Tools runs
   `gtm auth login` and gtm does the registration, PKCE, code exchange and saving.
 - That app returns only to `http://localhost:9876/callback` on the Office, so the person's
-  browser lands on a page that can't be reached and they paste its address back into Link. The
+  browser lands on a page that can't be reached and they paste its address back into Tools. The
   page warns about this loudly, in numbered steps, before sending them to sign in, and keeps the
   warning next to the paste box while it waits.
 - One ZoomInfo account per Office: gtm keeps its sign-in in `~/.config/gtm-ai` with no override.
@@ -168,13 +168,13 @@ Decisions (2026-10-30):
   on any system where gtm is already installed.
 - ZoomInfo's official agent skill is installed for every agent, like HubSpot's.
 
-## Reinstall, owner editing and grouped access (requested by Fred 2026-11-02)
+## Reinstall, owner editing and grouped access (2026-11-02)
 
-- **A CLI installed outside Link is one plain fix.** When the command Link uses wasn't installed
-  by Link and is out of date, the page says "<Provider> needs a quick fix. This <Provider>
-  connection was set up outside Falcon Link, so Link can't keep it up to date." with **Fix it**.
-  No CLI names or "installed outside Link" wording.
-- **Fix it reinstalls.** Link installs its verified release over the outside command and keeps
+- **A CLI installed outside Tools is one plain fix.** When the command Tools uses wasn't installed
+  by Tools and is out of date, the page says "<Provider> needs a quick fix. This <Provider>
+  connection was set up outside Fredbot Tools, so Tools can't keep it up to date." with **Fix it**.
+  No CLI names or "installed outside Tools" wording.
+- **Fix it reinstalls.** Tools installs its verified release over the outside command and keeps
   the old one as a backup (`tools/<id>/previous-*`). From then on Update works as usual.
 - **Warn first, then be definite.** Accounts found in that CLI's own store are listed by address
   in a popup ("Fixing this signs out these accounts … You'll need to sign in to each one again")
@@ -192,7 +192,7 @@ Decisions (2026-10-30):
   capabilities in plain words. A long list collapses to one line of service names with "+N more"
   and Show all.
 
-## Integration groups (requested by Fred 2026-11-16)
+## Integration groups (2026-11-16)
 
 - **The Integrations sidebar is grouped by kind of service.** Groups, in order: Productivity,
   Messaging, CRM & Sales, Payments, Files, Health. Each group with integrations has a heading,
@@ -205,27 +205,25 @@ Decisions (2026-10-30):
   labelled by its heading for screen readers.
 - The group is presentation only; the status and accounts results agents read don't include it.
 
-## Stripe Link (requested by Fred 2026-11-16)
+## Stripe Link (2026-11-16)
 
-Fred: "support everything that the cli supports and give the available scopes as options just
-like the others."
+Offer all CLI-supported permissions.
 
 - Sixth integration, in the Payments group: Stripe's consumer wallet Link, through Stripe's
   official CLI, link-cli (stripe/link-cli, MIT), and its built-in Link app (OAuth device code).
-  Nothing to provision. Shown as "Stripe Link" to keep it apart from Falcon Link.
+  Nothing to provision. Shown as "Stripe Link" to keep it apart from Fredbot Tools.
 - Every option `link-cli auth login` can request is a permission row, like Dropbox's:
   Payments (`payment_methods.agentic`) and the four financial-insights source actions (Link
   transactions, Bank and card transactions, Balances, Account details). `userinfo:read` is always
-  included so Link can confirm the account. No other restrictions or warnings.
+  included so Tools can confirm the account. No other restrictions or warnings.
 - One link-cli file per account (`LINK_AUTH_FILE`); a sign-in already in link-cli's own store is
   listed like the other integrations. Removing runs link-cli's own sign-out for that file.
 - Installed from the newest `@stripe/link-cli@<version>` GitHub release (Linux x64 and arm64
   binaries, GitHub SHA-256 digest); Stripe's three official skills are installed for every agent.
 
-## Google Health (requested by Fred 2026-11-16)
+## Google Health (2026-11-16)
 
-Fred: "yes, google health. and it should use our callback worker"; for the OAuth client:
-"reuse" (Link's existing Google web client and project).
+Reuse the existing Google web client, project and callback Worker.
 
 - Seventh integration, in the Health group: the Google Health API through ghcli
   (fdsouvenir/ghcli, MIT), which archives the account's data in a local SQLite store and answers
@@ -233,22 +231,21 @@ Fred: "yes, google health. and it should use our callback worker"; for the OAuth
 - Sign-in uses the Office's Google web client (the Google integration's provisioned
   `google_credentials_file`) and the sign-in return service
   (`/oauth2/callback/google-health`, Worker 0.1.3); without them the page says sign-in isn't set
-  up. Link drives Google's sign-in itself and writes ghcli's per-account store (`--store`,
+  up. Tools drives Google's sign-in itself and writes ghcli's per-account store (`--store`,
   `token.json`) and the same client as an `installed` client file for ghcli
   (`GHCLI_GOOGLE_CREDENTIALS`).
 - Nothing to choose: ghcli's seven read-only Google Health scopes plus `openid email`. Google
   lets the person withhold scopes; the card shows what Google granted.
-- Check connection: ghcli reads the saved token, then Link refreshes it live at Google and
+- Check connection: ghcli reads the saved token, then Tools refreshes it live at Google and
   confirms the same account.
 - Removing deletes the account's ghcli store and client file.
 - Installed from ghcli's GitHub release archives (`ghcli_<version>_linux_<arch>.tar.gz`, listed
-  in `checksums.txt`), first published with fdsouvenir/ghcli#1; ghcli's
+  in `checksums.txt`), first published with https://github.com/fdsouvenir/ghcli/issues/1; ghcli's
   `google-health-local-archive` skill is installed for every agent.
 
-## WhatsApp (requested by Fred 2026-11-16)
+## WhatsApp (2026-11-16)
 
-Fred: "yes, this is for reading whatsapp" (wacli is an unofficial WhatsApp Web client; the
-purpose is reading) and: yes — Link keeps `wacli sync --follow` running per connected account.
+Use the unofficial WhatsApp Web client for reading. Keep sync running per connected account.
 
 - Eighth integration, in the Messaging group: WhatsApp through wacli (openclaw/wacli, MIT),
   which links the Office as a WhatsApp Web linked device. Nothing to provision; nothing to choose
@@ -257,8 +254,8 @@ purpose is reading) and: yes — Link keeps `wacli sync --follow` running per co
   replaces whenever wacli changes it and the page draws as an image (bundled encoder) on each
   refresh. A phone number on the form links with a pairing code instead. Nothing opens a browser
   on the Office; codes and phone numbers are never logged or saved.
-- One wacli store per account (`WACLI_STORE_DIR`). Link keeps `wacli sync --follow` running per
-  connected account — started after connecting and when Link starts, restarted with increasing
+- One wacli store per account (`WACLI_STORE_DIR`). Tools keeps `wacli sync --follow` running per
+  connected account — started after connecting and when Tools starts, restarted with increasing
   delays when it exits, stopped on removal or when the account is no longer linked. The card
   shows Syncing or Sync stopped.
 - Agents get the account's store with `WACLI_READONLY=1` in the command prefix. wacli's reading
@@ -289,6 +286,6 @@ own acceptance criteria are met. No production installation is used as a test ta
 
 ### 2026-12-17: Google Messages (1.5.0-preview.1)
 
-The gmcli provider starts JSON browser auth on a private Unix socket. The initiating profile receives JPEG frames and sends restricted input through a session action. The browser runs on the Office; sign-in keystrokes pass through the Gateway. No cookie paste, generic CDP endpoint or agent viewer tool. After the emoji challenge, verify the staged session with doctor and match the prior account before replacing session.json. Preserve the SQLite archive across reconnects. Link manages sync --follow using the existing supervisor. Agent invocation requests --read-only; gmcli permits overriding it.
+The gmcli provider starts JSON browser auth on a private Unix socket. The initiating profile receives JPEG frames and sends restricted input through a session action. The browser runs on the Office; sign-in keystrokes pass through the Gateway. No cookie paste, generic CDP endpoint or agent viewer tool. After the emoji challenge, verify the staged session with doctor and match the prior account before replacing session.json. Preserve the SQLite archive across reconnects. Tools manages sync --follow using the existing supervisor. Agent invocation requests --read-only; gmcli permits overriding it.
 
 Qualify here with real Google sign-in, emoji confirmation, SMS/RCS arrival, a restart, and phone disconnection. Confirm existing connections remain intact before promotion.

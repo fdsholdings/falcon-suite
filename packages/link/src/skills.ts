@@ -1,5 +1,5 @@
 // A provider's official agent skills, installed once into OpenClaw's shared managed skills
-// directory so every agent on the Office has them. Link installs each skill directory with
+// directory so every agent on the Office has them. Fredbot Tools installs each skill directory with
 // native `openclaw skills install <dir> --as <prefix><slug> --global` from a pinned commit
 // and removes only skills it installed.
 import { execFile } from 'node:child_process';
@@ -170,7 +170,7 @@ function renamed(text: string, name: string) {
 	const body = /^name:.*$/m.test(m[1])
 		? m[1].replace(/^name:.*$/m, `name: ${name}`)
 		: `name: ${name}\n${m[1]}`;
-	const note = `# Falcon Link renamed this skill from "${original.replace(/["\r\n]/g, '')}" to "${name}"; the rest is unchanged.`;
+	const note = `# Fredbot Tools renamed this skill from "${original.replace(/["\r\n]/g, '')}" to "${name}"; the rest is unchanged.`;
 	return `---\n${body}\n${note}\n---${text.slice(m[0].length)}`;
 }
 const busy = new Set<string>();

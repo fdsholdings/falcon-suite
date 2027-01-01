@@ -179,7 +179,7 @@ async function teamOf(t: Token) {
 	} catch {}
 	throw new PublicError(
 		'dropbox_identity_failed',
-		"Dropbox signed in, but Link couldn't confirm the account. Start again."
+		"Dropbox signed in, but Fredbot Tools couldn't confirm the account. Start again."
 	);
 }
 async function begin(host: Host, l: Login, plan: Plan) {
@@ -239,7 +239,7 @@ async function step(host: Host, l: Login, code: string, redirect?: string) {
 	if (!t.account_id || t.team_id)
 		throw new PublicError(
 			'dropbox_identity_failed',
-			"Dropbox signed in, but Link couldn't confirm the account. Start again."
+			"Dropbox signed in, but Fredbot Tools couldn't confirm the account. Start again."
 		);
 	covers(t, plan.personal);
 	const prior = l.prior?.provider_id;
@@ -407,7 +407,7 @@ const dropbox: ProviderModule = {
 	identified: (a) => !!a.provider_id || !!a.external,
 	brief: {
 		heading: 'dbxcli',
-		note: 'For dbxcli accounts falcon_link_accounts also returns a command_prefix that selects the account. Team administration, where granted, is in the same file for dbxcli team commands and --as-member.',
+		note: 'For dbxcli accounts fredbot_tools_accounts also returns a command_prefix that selects the account. Team administration, where granted, is in the same file for dbxcli team commands and --as-member.',
 		identity: (a) => a.email ?? 'Dropbox account (not checked yet)',
 		scopes(a) {
 			const values = a.granted_scopes?.filter((s) => !ui.baseline.includes(s));

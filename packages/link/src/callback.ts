@@ -100,7 +100,7 @@ async function checkCompatibility(health: Response, provider: Provider) {
 	if (!health.ok || info?.protocol !== 1)
 		throw new PublicError(
 			'callback_protocol_mismatch',
-			'The sign-in return service did not report a compatible protocol. Ask your administrator to check the service and Falcon Link versions.'
+			'The sign-in return service did not report a compatible protocol. Ask your administrator to check the service and Fredbot Tools versions.'
 		);
 	const providers =
 		info.providers === undefined && typeof info.version === 'string'

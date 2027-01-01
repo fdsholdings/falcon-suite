@@ -199,7 +199,7 @@ export interface ProviderModule {
 	// Removes only this account's saved sign-in from the CLI store and confirms it is gone.
 	remove(host: Host, a: Account): Promise<void>;
 	invocation(host: Host, a: Account): Promise<Record<string, unknown>>;
-	// A process Link keeps running for each connected account while Link runs, started again
+	// A process Fredbot Tools keeps running for each connected account while Link runs, started again
 	// with increasing delays whenever it exits.
 	follow?(host: Host, a: Account): { args: string[]; env: NodeJS.ProcessEnv };
 	identified?(a: Account): boolean;

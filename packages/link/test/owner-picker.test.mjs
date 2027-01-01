@@ -176,7 +176,7 @@ test('owner picker excludes system agents by roster kind, not by name', async ()
 									cli: id,
 									tool: { state: 'installed', version: '1.0.0' },
 									setup: { state: 'ready' },
-									// Google's CLI was installed outside Link and an update is out.
+									// Google's CLI was installed outside Fredbot Tools and an update is out.
 									managed: id !== 'google',
 									installable: true,
 									update_available: id === 'google'
@@ -195,7 +195,7 @@ test('owner picker excludes system agents by roster kind, not by name', async ()
 		plugin.activate(host);
 		await setImmediate();
 		const version = [...document.querySelectorAll('.fl-tool dt')].find(
-			(dt) => dt.textContent === 'Falcon Link version'
+			(dt) => dt.textContent === 'Fredbot Tools version'
 		);
 		assert.equal(
 			version?.nextElementSibling.textContent,
@@ -292,9 +292,9 @@ test('owner picker excludes system agents by roster kind, not by name', async ()
 			/1 needs sign-in/,
 			'the sidebar counts accounts waiting for sign-in'
 		);
-		// A CLI installed outside Link is one plain fix, confirmed first because it signs out
+		// A CLI installed outside Fredbot Tools is one plain fix, confirmed first because it signs out
 		// the accounts found in that CLI's own store.
-		assert.doesNotMatch(document.body.textContent, /installed outside Link/);
+		assert.doesNotMatch(document.body.textContent, /installed outside Fredbot Tools/);
 		const fix = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Fix it');
 		assert.ok(fix, document.body.textContent);
 		fix.click();

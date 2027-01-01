@@ -131,7 +131,7 @@ async function identity(t: Token) {
 	} catch {}
 	throw new PublicError(
 		'google_health_identity_failed',
-		"Google signed in, but Link couldn't confirm the account. Start again."
+		"Google signed in, but Fredbot Tools couldn't confirm the account. Start again."
 	);
 }
 function granted(a: Account, t: Token) {
@@ -314,7 +314,7 @@ const googleHealth: ProviderModule = {
 	identified: (a) => !!a.provider_id,
 	brief: {
 		heading: 'ghcli',
-		note: "For ghcli accounts falcon_link_accounts also returns a command_prefix that selects the account's store and Google client. ghcli answers queries from its local archive in that store, which holds what `ghcli sync` has fetched from Google Health.",
+		note: "For ghcli accounts fredbot_tools_accounts also returns a command_prefix that selects the account's store and Google client. ghcli answers queries from its local archive in that store, which holds what `ghcli sync` has fetched from Google Health.",
 		identity: (a) => a.email ?? 'Google Health account (not checked yet)',
 		scopes(a) {
 			if (!a.granted_scopes) return 'unknown';

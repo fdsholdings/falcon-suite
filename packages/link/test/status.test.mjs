@@ -12,7 +12,7 @@ const moduleUrl = new URL('../dist/status.js', import.meta.url).href;
 // Exercise the real child-process boundary, not a mocked version of the probe.
 // Each fixture gets its own PATH in a child, so no test can alter another test's CLI.
 async function inspect(script) {
-	const dir = await mkdtemp(path.join(tmpdir(), 'falcon-link-'));
+	const dir = await mkdtemp(path.join(tmpdir(), 'fredbot-tools-'));
 	try {
 		if (script !== undefined)
 			await writeFile(path.join(dir, 'gog'), `#!${process.execPath}\n${script}\n`, { mode: 0o700 });

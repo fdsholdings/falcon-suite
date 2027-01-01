@@ -1,6 +1,6 @@
-# Falcon Work — design system (OpenClaw Control UI host theme)
+# Fredbot Work — design system (OpenClaw Control UI host theme)
 
-Falcon Work is a **native page inside the OpenClaw Control UI**. It must look built in: it uses the
+Fredbot Work is a **native page inside the OpenClaw Control UI**. It must look built in: it uses the
 Control UI's own theme, fonts, spacing and page layout, and has **no palette, fonts or page frame of
 its own**. Never draw the page inside a dark card or centred box; the content fills the page area
 next to the Control UI sidebar, exactly like OpenClaw's built-in pages (Workboard, Automations).

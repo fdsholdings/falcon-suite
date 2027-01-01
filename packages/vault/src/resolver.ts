@@ -3,13 +3,7 @@ import { existsSync } from 'node:fs';
 import { Audit } from './store/audit.js';
 import { fieldText, type KdbxEntry } from './store/kdbx.js';
 import { allEntries, entryPath, inRecycleBin } from './store/model.js';
-import {
-	AUDIT_FILE,
-	DATA_DIR,
-	parseReference,
-	referenceFor,
-	validReference
-} from './store/paths.js';
+import { AUDIT_FILE, parseReference, referenceFor, validReference } from './store/paths.js';
 import { Vault } from './store/vault.js';
 
 /**
@@ -106,7 +100,7 @@ export async function resolveIds(stateDir: string, ids: string[]): Promise<Respo
 	const errors: Record<string, { code: string }> = {};
 	let audit: Audit | null = null;
 	try {
-		audit = new Audit(path.join(stateDir, DATA_DIR, AUDIT_FILE));
+		audit = new Audit(path.join(vault.dataDir, AUDIT_FILE));
 	} catch {
 		/* resolution still works; history misses these reads */
 	}
@@ -147,12 +141,12 @@ export async function main(
 	try {
 		ids = parseRequest(raw);
 	} catch (error) {
-		fail(`falcon-vault resolver: ${(error as Error).message}`);
+		fail(`fredbot-vault resolver: ${(error as Error).message}`);
 		return 2;
 	}
 	const stateDir = locateStateDir(env, scriptFile);
 	if (!stateDir || !existsSync(stateDir)) {
-		fail('falcon-vault resolver: cannot find the Gateway state directory');
+		fail('fredbot-vault resolver: cannot find the Gateway state directory');
 		return 1;
 	}
 	try {
@@ -160,7 +154,7 @@ export async function main(
 		return 0;
 	} catch (error) {
 		// The reason names files and states, never a value.
-		fail(`falcon-vault resolver: ${(error as Error).message}`);
+		fail(`fredbot-vault resolver: ${(error as Error).message}`);
 		return 1;
 	}
 }

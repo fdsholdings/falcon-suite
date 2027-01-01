@@ -309,7 +309,7 @@ const wacli: ProviderModule = {
 	identified: (a) => !!a.provider_id,
 	brief: {
 		heading: 'wacli',
-		note: 'For wacli accounts falcon_link_accounts returns a command_prefix that selects the account’s store (WACLI_STORE_DIR) with WACLI_READONLY=1, under which wacli rejects commands that send or change anything. Link keeps `wacli sync --follow` running for each connected account; it holds the store’s lock, and wacli’s reading commands (messages, chats, contacts, auth status) run alongside it without the lock.',
+		note: 'For wacli accounts fredbot_tools_accounts returns a command_prefix that selects the account’s store (WACLI_STORE_DIR) with WACLI_READONLY=1, under which wacli rejects commands that send or change anything. Fredbot Tools keeps `wacli sync --follow` running for each connected account; it holds the store’s lock, and wacli’s reading commands (messages, chats, contacts, auth status) run alongside it without the lock.',
 		identity: number,
 		scopes: () => 'read-only'
 	}

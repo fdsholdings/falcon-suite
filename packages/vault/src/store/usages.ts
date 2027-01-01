@@ -1,3 +1,4 @@
+import { PLUGIN_ID, LEGACY_ID } from '../identity.js';
 import {
 	INTEGRATION_ID,
 	isEntryReference,
@@ -25,10 +26,13 @@ export function vaultProviders(config: unknown, pluginId: string): string[] {
 		.filter(([, p]) => {
 			const owner = isRecord(p) && p.source === 'exec' ? p.pluginIntegration : null;
 			return (
-				isRecord(owner) && owner.pluginId === pluginId && owner.integrationId === INTEGRATION_ID
+				isRecord(owner) &&
+				(owner.pluginId === pluginId || (pluginId === PLUGIN_ID && owner.pluginId === LEGACY_ID)) &&
+				(owner.integrationId === INTEGRATION_ID || owner.integrationId === LEGACY_ID)
 			);
 		})
-		.map(([alias]) => alias);
+		.map(([alias]) => alias)
+		.sort((a, b) => Number(b === INTEGRATION_ID) - Number(a === INTEGRATION_ID));
 }
 
 /** A config path as people read it: `models.providers.anthropic.apiKey`, `x.list[0]`, `a["b.c"]`. */

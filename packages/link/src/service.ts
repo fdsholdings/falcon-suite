@@ -77,7 +77,7 @@ export class LinkService implements Host {
 				: a
 		);
 	}
-	// Starts the follow processes of connected accounts when Link starts.
+	// Starts the follow processes of connected accounts when Fredbot Tools starts.
 	resume() {
 		for (const a of this.accounts()) this.follow(a.id);
 	}

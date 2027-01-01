@@ -7,7 +7,7 @@ const strings = (v: unknown) =>
 		? (v as string[])
 		: null;
 
-// Google: rows come from `gog auth services --json`. Link keeps labels and the read-only
+// Google: rows come from `gog auth services --json`. Fredbot Tools keeps labels and the read-only
 // scope sets gog requests for each service (gogcli 0.47.1,
 // internal/googleauth/service.go scopesForServiceWithOptions with Readonly).
 const GOOGLE_LABELS: Record<string, string> = {

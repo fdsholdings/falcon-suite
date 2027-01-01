@@ -38,7 +38,7 @@ const ui: ProviderUi = {
 				? [
 						{
 							label: 'Sync stopped',
-							note: 'wacli sync isn’t running. Link starts it again automatically.'
+							note: 'wacli sync isn’t running. Fredbot Tools starts it again automatically.'
 						}
 					]
 				: [],

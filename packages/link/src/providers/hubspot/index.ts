@@ -112,7 +112,7 @@ async function whoami(tool: string, env: NodeJS.ProcessEnv, a: Account, completi
 	if (completingLogin && !a.granted_scopes.some((s) => !ui.baseline.includes(s)))
 		throw new PublicError(
 			'hubspot_no_permissions',
-			"HubSpot didn't give Falcon Link any permissions. Start again and allow access on HubSpot's approval page."
+			"HubSpot didn't give Fredbot Tools any permissions. Start again and allow access on HubSpot's approval page."
 		);
 }
 
@@ -323,7 +323,7 @@ const hubspot: ProviderModule = {
 	identified: (a) => !!a.provider_id,
 	brief: {
 		heading: 'hubspot',
-		note: 'For hubspot accounts falcon_link_accounts also returns a command_prefix that selects the account.',
+		note: 'For hubspot accounts fredbot_tools_accounts also returns a command_prefix that selects the account.',
 		identity: (a) =>
 			serviceKey(a)
 				? `HubSpot account ${a.provider_id} (service key)`

@@ -68,7 +68,7 @@ let login=await l.start(input(['payments:on','balances:on']),'fred');
 assert.equal(login.state,'awaiting_consent',login.message);
 assert.equal(new URL(login.url).hostname,'app.link.com'); assert.equal(login.code,'apple-grape');
 const first=logins().at(-1);
-assert.deepEqual(first.slice(first.indexOf('--client-name'),first.indexOf('--format')),['--client-name','Falcon Link','--scope','userinfo:read payment_methods.agentic','--source-actions','read_balances']);
+assert.deepEqual(first.slice(first.indexOf('--client-name'),first.indexOf('--format')),['--client-name','Fredbot Tools','--scope','userinfo:read payment_methods.agentic','--source-actions','read_balances']);
 let done=await decide(login,{user:'jane'}); assert.equal(done.state,'connected',done.message);
 const jane=l.registry.get(done.account_id);
 assert.equal(jane.email,'jane@example.com'); assert.equal(jane.display_name,'Jane Doe'); assert.equal(jane.provider_id,'usr_jane');

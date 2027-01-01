@@ -88,7 +88,7 @@ assert.ok(fs.existsSync(path.join(store,'session.db')));
 assert.deepEqual(fs.readdirSync(path.join(dir,'wacli')),[],'no sign-in store is left behind');
 assert.match(accessSummary(jane).note,/read-only/);
 
-// Link keeps wacli sync running for the account (WACLI_READONLY on the host doesn't reach it),
+// Fredbot Tools keeps wacli sync running for the account (WACLI_READONLY on the host doesn't reach it),
 // and starts it again when it exits.
 await until(()=>syncs(store).length===1,'sync starts');
 assert.equal(l.report().find(a=>a.id===jane.id).sync,'running');

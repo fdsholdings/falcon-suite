@@ -12,7 +12,7 @@ test('private brief includes human accounts with compact scopes and failures; pu
 	let hook, service;
 	plugin.register(
 		new Proxy(
-			{ id: 'falcon-link' },
+			{ id: 'fredbot-tools' },
 			{
 				get(target, key) {
 					if (key in target) return target[key];
@@ -34,7 +34,7 @@ test('private brief includes human accounts with compact scopes and failures; pu
 			['google', '0.47.0', 'gog'],
 			['microsoft', '2.2.0', 'm365cli']
 		]) {
-			const folder = path.join(stateDir, 'falcon-link', 'tools', provider, version);
+			const folder = path.join(stateDir, 'fredbot-tools', 'tools', provider, version);
 			await mkdir(folder, { recursive: true });
 			await writeFile(path.join(folder, '..', 'current.json'), JSON.stringify({ version }));
 			await writeFile(
@@ -43,7 +43,7 @@ test('private brief includes human accounts with compact scopes and failures; pu
 				{ mode: 0o700 }
 			);
 		}
-		const registry = new Registry(path.join(stateDir, 'falcon-link'));
+		const registry = new Registry(path.join(stateDir, 'fredbot-tools'));
 		registry.save({
 			id: 'acct_fixture',
 			provider: 'google',
@@ -59,13 +59,16 @@ test('private brief includes human accounts with compact scopes and failures; pu
 		});
 		await service.start({ stateDir });
 		const result = await hook({}, { agentId: 'main', sessionKey: 'agent:main:dashboard:fixture' });
-		assert.match(result?.prependContext ?? '', /Falcon Link integrations and configured accounts/);
+		assert.match(
+			result?.prependContext ?? '',
+			/Fredbot Tools integrations and configured accounts/
+		);
 		assert.match(
 			result.prependContext,
 			/fred@example.com \| Fred \| personal \| Gmail: read \(recorded\) — connection check failed/
 		);
 		assert.doesNotMatch(result.prependContext, /acct_fixture|agent_owned_accounts/);
-		assert.match(result.prependContext, /falcon_link_accounts/);
+		assert.match(result.prependContext, /fredbot_tools_accounts/);
 		assert.match(result.prependContext, /keyring password variables are already present/i);
 		assert.doesNotMatch(result.prependContext, /\b(?:do not|never)\b/i, 'facts only');
 		assert.equal(

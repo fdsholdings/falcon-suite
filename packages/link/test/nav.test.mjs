@@ -43,6 +43,8 @@ test('the Integrations nav lists integrations under their group, in group order'
 		},
 		ui: {
 			registerPage: (page) => {
+				assert.equal(page.label, 'Fredbot Tools');
+				assert.equal(page.id, 'tools');
 				view = page.mount(document.querySelector('main'), { host, props: {} });
 			},
 			registerNavigation() {}
@@ -50,6 +52,7 @@ test('the Integrations nav lists integrations under their group, in group order'
 	};
 	try {
 		plugin.activate(host);
+		assert.equal(document.querySelector('h1').textContent, 'Fredbot Tools');
 		for (let i = 0; i < 50 && /Checking/.test(document.querySelector('.fl-nav').textContent); i++)
 			await setImmediate();
 		const groups = [...document.querySelectorAll('.fl-nav [role="group"]')].map((g) => ({

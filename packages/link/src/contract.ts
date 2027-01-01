@@ -29,7 +29,7 @@ export const contract = defineFeatureContract({
 			description: 'Read integration tool, version and operator-provisioning status.',
 			input: obj({}),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_link_status', label: 'Read integration status' }
+			tool: { name: 'fredbot_tools_status', label: 'Read integration status' }
 		},
 		accounts: {
 			kind: 'query',
@@ -37,7 +37,7 @@ export const contract = defineFeatureContract({
 				'Read account identity, human/agent owner, purpose, connection state and selected, recorded or granted scopes. With account_id, returns the CLI arguments and storage environment for that account (for hubspot, dropbox, link-cli, gmcli and wacli also a command_prefix that selects the account, for wacli in read-only mode; gtm needs none); the CLIs are on the normal PATH and the keyring password variables are already present in the command environment.',
 			input: obj({ account_id: Type.Optional(Type.String({ maxLength: 64 })) }),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_link_accounts', label: 'Read account facts' }
+			tool: { name: 'fredbot_tools_accounts', label: 'Read account facts' }
 		},
 		start: {
 			kind: 'action',
@@ -59,7 +59,7 @@ export const contract = defineFeatureContract({
 		},
 		viewer: {
 			kind: 'query',
-			description: 'Read the signed-in profile ID of the person using the Link page.',
+			description: 'Read the signed-in profile ID of the person using the Fredbot Tools page.',
 			input: obj({}),
 			output: Type.Unknown()
 		},
@@ -111,7 +111,7 @@ export const contract = defineFeatureContract({
 		skills: {
 			kind: 'action',
 			description:
-				"Install, update or remove the integration's official agent skills in OpenClaw's shared skills directory. Removal affects only skills Link installed.",
+				"Install, update or remove the integration's official agent skills in OpenClaw's shared skills directory. Removal affects only skills Fredbot Tools installed.",
 			input: obj({
 				provider,
 				action: Type.Union([Type.Literal('install'), Type.Literal('remove')])
@@ -133,7 +133,7 @@ export const contract = defineFeatureContract({
 		remove: {
 			kind: 'action',
 			description:
-				'Remove this account’s saved sign-in from its CLI store and delete it from Link. Does not revoke provider consent, except for Stripe Link and WhatsApp: link-cli’s own sign-out also revokes the saved sign-in at Link, and wacli’s removes this Office from the WhatsApp account’s linked devices. For Google Health it also deletes the account’s ghcli archive.',
+				'Remove this account’s saved sign-in from its CLI store and delete it from Fredbot Tools. Does not revoke provider consent, except for Stripe Link and WhatsApp: link-cli’s own sign-out also revokes the saved sign-in at Link, and wacli’s removes this Office from the WhatsApp account’s linked devices. For Google Health it also deletes the account’s ghcli archive.',
 			input: obj({ account_id: Type.String({ maxLength: 64 }) }),
 			output: Type.Unknown()
 		},
@@ -146,9 +146,15 @@ export const contract = defineFeatureContract({
 		install: {
 			kind: 'action',
 			description:
-				'Install or update the CLI from its published source with checksum verification (a self-updating CLI updates itself); preserve existing tools and credentials. With replace, reinstall over a CLI Link did not install (kept as a backup); accounts found in that CLI’s own store are signed out and must sign in again.',
+				'Install or update the CLI from its published source with checksum verification (a self-updating CLI updates itself); preserve existing tools and credentials. With replace, reinstall over a CLI Fredbot Tools did not install (kept as a backup); accounts found in that CLI’s own store are signed out and must sign in again.',
 			input: obj({ provider, replace: Type.Optional(Type.Boolean()) }),
 			output: Type.Unknown()
 		}
 	}
 });
+
+// One compatibility release. Session actions and service registrations stay canonical.
+export const legacyTools: Readonly<Record<string, string>> = {
+	[contract.operations.status.tool.name]: 'falcon_link_status',
+	[contract.operations.accounts.tool.name]: 'falcon_link_accounts'
+};
