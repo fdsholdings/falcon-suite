@@ -1,7 +1,7 @@
 {
   "name": "@fdsouvenir/fredbot-work",
   "version": "2.0.0-dev.0",
-  "description": "Fredbot Work for OpenClaw: a record of what your agents do for you, kept from your conversations.",
+  "description": "Fredbot Work for OpenClaw: private follow-through from conversations.",
   "type": "module",
   "license": "CC-BY-NC-4.0",
   "repository": {

@@ -1,7 +1,7 @@
 import os from 'node:os';
 import path from 'node:path';
 import { PLUGIN_ID } from '../identity.js';
-import { Work } from '../store/work.js';
+import { Work } from '../stream.js';
 import { lstatSync } from 'node:fs';
 
 /**
@@ -39,17 +39,13 @@ export function workDir(stateDir: string): string {
 	return found[0] ?? choices[0];
 }
 
-export function upgraded(): boolean {
-	return path.basename(dataDir()) === legacy;
-}
-
 /** Called by the service with the Gateway's real state directory. */
 export function startWork(stateDir: string): Work {
-	const file = path.join(workDir(stateDir), 'work.db');
+	const file = path.join(workDir(stateDir), 'follow-through.db');
 	if (work && shared[KEY] !== stateDir)
 		throw new Error('Work is already open in another state directory');
 	if (work) return work;
-	work = new Work(file, 'person:gateway-owner');
+	work = new Work(file);
 	shared[KEY] = stateDir;
 	return work;
 }
@@ -58,13 +54,6 @@ export function startWork(stateDir: string): Work {
 export function currentWork(): Work {
 	if (work) return work;
 	return startWork(
-		shared[KEY] ?? process.env.OPENCLAW_STATE_DIR ?? path.join(os.homedir(), '.openclaw')
-	);
-}
-
-/** Work's own data folder on this Gateway (the store and the decision log live here). */
-export function dataDir(): string {
-	return workDir(
 		shared[KEY] ?? process.env.OPENCLAW_STATE_DIR ?? path.join(os.homedir(), '.openclaw')
 	);
 }

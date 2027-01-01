@@ -2,7 +2,7 @@
 
 Four separately installable OpenClaw plugins. Choose the ones you need. Each has its own listing, version and settings.
 
-- [Fredbot Work](packages/work/README.md) — keep **Goals** across conversations, review **Suggestions**, and see projects, tasks and activity. Tracking or adopting an idea does not authorize work. OpenClaw's session goal still controls the current run.
+- [Fredbot Work](packages/work/README.md) — follow up in a private conversation about a missed limitation or useful idea. See recent updates across agents without maintaining a tracker.
 - [Fredbot Config](packages/config/README.md) — review an agent's role, communication and behavior settings. Changes apply to eligible turns, not past messages. Memory storage and recall belong to your selected provider.
 - [Fredbot Tools](packages/link/README.md) — connect existing services, choose access and see which account belongs to whom. The source directory is still `packages/link`.
 - [Fredbot Vault](packages/vault/README.md) — keep credentials in a KeePassXC database and use SecretRefs in OpenClaw configuration. Retrieving a value is not permission to use it.
@@ -40,4 +40,4 @@ Migration tests use synthetic data. To test another compatible SDK, set `FREDBOT
 
 ## Reference
 
-[Work](docs/work-spec.md) · [Work commands](docs/work-commands.md) · [Agent Loop](docs/fredbot-agent-loop.md) · [Tools](docs/link-spec.md) · [Callback Worker](workers/link-callback/README.md) · [Vault](docs/vault-spec.md) · [Release process](docs/suite-rebrand.md#release-gates)
+[Work](docs/work-spec.md) · [Agent Loop](docs/fredbot-agent-loop.md) · [Tools](docs/link-spec.md) · [Callback Worker](workers/link-callback/README.md) · [Vault](docs/vault-spec.md) · [Release process](docs/suite-rebrand.md#release-gates)

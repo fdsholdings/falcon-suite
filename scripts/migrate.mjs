@@ -172,7 +172,8 @@ export function migrateConfig(source) {
 		const entry = entries[old];
 		check(record(entry) && record(entry.config ?? {}), 'Invalid plugin settings.');
 		entry.config ??= {};
-		entry.config.legacyTools ??= true;
+		if (old !== 'falcon-work') entry.config.legacyTools ??= true;
+		else delete entry.config.legacyTools;
 		entries[id] = entry;
 		delete entries[old];
 	}
@@ -268,6 +269,10 @@ if (import.meta.main) {
 		);
 		preflight(state);
 		const source = readJson(config ?? join(state, 'openclaw.json'));
+		if (source.plugins?.entries?.['falcon-work'] || present(join(state, 'falcon-work'), 'dir'))
+			console.warn(
+				'Breaking change: Work archives the old database. Retire or rewrite dependent automations and review conversation access before installing.'
+			);
 		const candidate = migrateConfig(source);
 		if (output)
 			writeFileSync(output, JSON.stringify(candidate, null, 2) + '\n', { flag: 'wx', mode: 0o600 });

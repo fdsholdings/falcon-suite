@@ -26,12 +26,3 @@ test('the source identity is the production one', async () => {
 	const { PLUGIN_ID } = await import('../dist/identity.js');
 	assert.equal(PLUGIN_ID, manifest.id);
 });
-
-test('the clerk questions are the ones the evaluation measures', async () => {
-	const q = await import('../dist/clerk/questions.js');
-	const src = readFileSync(new URL('../eval/clerk_jev.mjs', import.meta.url), 'utf8');
-	assert.match(src, /from '\.\.\/dist\/clerk\/questions\.js'/);
-	assert.match(src, /turnBatch\(/);
-	assert.equal(q.YES, 0.7);
-	assert.equal(q.NO, 0.3);
-});

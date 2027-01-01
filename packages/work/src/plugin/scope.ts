@@ -1,4 +1,13 @@
-import type { Origin } from '../store/goals.js';
+export type Origin = {
+	agent: string;
+	owner: string;
+	session: string;
+	sessionId?: string;
+	message: string;
+	at: string;
+	verified: boolean;
+	audience: string;
+};
 
 // Newer hosts supply a prepared, revocable audience. Older SDKs do not declare it.
 // Never derive private access from the session key, an agent-supplied argument or text.
@@ -242,31 +251,4 @@ export function currentInput(
 		event.currentUserMessageId?.trim()
 	)
 		return { text: event.currentUserMessage, id: event.currentUserMessageId, ctx, at: undefined };
-}
-
-/** Historical turns have no live memory-audience grant. Only replay owner-marked,
- * profile-attributed private messages with exact ids, never the session creator. */
-export function historical(
-	agentId: string,
-	session: string,
-	sessionId: string,
-	chatType: unknown,
-	entry: any,
-	at: string
-): Origin | undefined {
-	const m = entry.message;
-	const profile = m && privateProfile(m);
-	const message = entry.idempotencyKey || entry.entryId;
-	if (chatType !== 'direct' || !profile || !message || !Number.isFinite(Date.parse(at))) return;
-	return {
-		agent: 'agent:' + agentId,
-		owner: 'person:' + profile,
-		audience: 'owner-private',
-		session,
-		sessionId,
-		message,
-		seq: Number(entry.seq),
-		at: new Date(at).toISOString(),
-		verified: true
-	};
 }

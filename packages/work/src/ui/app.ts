@@ -1,236 +1,117 @@
-import type { ControlUiHost, ControlUiViewContext } from 'openclaw/plugin-sdk/control-ui';
+import type { ControlUiViewContext } from 'openclaw/plugin-sdk/control-ui';
 import { createFeatureClient } from 'openclaw/plugin-sdk/feature-contract';
 import { contract } from '../contract.js';
-import { h } from './dom.js';
-import { sessionChip } from './parts.js';
-import type { GoalChange } from '../store/goals.js';
-import type { ItemRef } from './types.js';
-import { homeView } from './views/home.js';
-import { projectView } from './views/project.js';
-import { taskView } from './views/task.js';
-import { jobView } from './views/job.js';
-import { searchView } from './views/search.js';
-
+import type { Note } from '../stream.js';
 export const PAGE_ID = 'work';
-export type Params = Readonly<Record<string, string>>;
-type ReadInput = {
-	view: 'home' | 'project' | 'task' | 'job' | 'search';
-	id?: string;
-	text?: string;
-	since?: string;
-};
-
-/** A session as the chips show it; `undefined` while the session list is still loading. */
-export type SessionInfo = { title: string; active: boolean } | null | undefined;
-
-/** What every view gets: data access, navigation and sessions. Only goal controls can write. */
-export type Ctx = {
-	host: ControlUiHost;
-	signal: AbortSignal;
-	params: Params;
-	/** When the person was last here before this visit (from this browser). */
-	lastVisit: string | null;
-	/** The person this Gateway's Work belongs to, when the read says so. */
-	owner: string | null;
-	agents: string[];
-	projects: ItemRef[];
-	change: (input: GoalChange) => Promise<void>;
-	read: <T>(input: ReadInput) => Promise<T>;
-	go: (params: Record<string, string | undefined>) => void;
-	href: (params: Record<string, string | undefined>) => string;
-	open: (ref: Pick<ItemRef, 'id' | 'kind'>) => void;
-	hrefFor: (ref: Pick<ItemRef, 'id' | 'kind'>) => string;
-	session: (key: string) => SessionInfo;
-	openSession: (key: string) => void;
-	/** Remembered open/closed state of the "Done this week" expanders across redraws. */
-	expanded: Set<string>;
-};
-
-const LAST_VISIT = 'fredbot-work:last-visit';
-
-/** Read the previous visit and remember this one. */
-function visit(): string | null {
-	try {
-		const previous =
-			localStorage.getItem(LAST_VISIT) ?? localStorage.getItem('falcon-work:last-visit');
-		localStorage.setItem(LAST_VISIT, new Date().toISOString());
-		return previous && !Number.isNaN(Date.parse(previous)) ? previous : null;
-	} catch {
-		return null;
-	}
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, text = '') {
+	const element = document.createElement(tag);
+	element.textContent = text;
+	return element;
 }
-
-/** The Work page: routes on page params to Home, a Project, Task or Job, or search results. */
 export function mountWork(container: HTMLElement, first: ControlUiViewContext) {
-	let context = first;
-	const feature = createFeatureClient(contract, context.host);
-	const lastVisit = visit();
-	const expanded = new Set<string>();
-	let owner: string | null = null;
-	const root = h('div', { class: 'fw-page' });
+	let ctx = first,
+		rev = 0;
+	const client = createFeatureClient(contract, ctx.host);
+	const root = el('div');
+	root.className = 'fw-brief';
 	container.append(root);
-
-	// Session titles for the chips. A session missing from the list once it has loaded is gone.
-	const sessions = new Map<string, { title: string; active: boolean }>();
-	let sessionsLoaded = false;
-	const watch = context.host.sessions.observe(
-		{ includeDerivedTitles: true, limit: 500 },
-		(snap) => {
-			if (!snap.result) return;
-			sessions.clear();
-			for (const s of snap.result.sessions)
-				sessions.set(s.key, {
-					title: s.label ?? s.displayName ?? s.derivedTitle ?? s.key,
-					active: !!s.hasActiveRun
-				});
-			sessionsLoaded = true;
-			repaintChips();
-		}
-	);
-
-	let generation = 0;
-	let shown: string | null = null;
-
-	const clean = (p: Record<string, string | undefined>) =>
-		Object.fromEntries(Object.entries(p).filter(([, v]) => v !== undefined && v !== '')) as Record<
-			string,
-			string
-		>;
-	const target = (ref: Pick<ItemRef, 'id' | 'kind'>) => ({ [ref.kind]: ref.id });
-
-	// A function declaration: the session observer may call back before this point is reached.
-	function ctx(): Ctx {
-		return {
-			host: context.host,
-			signal: context.signal,
-			params: context.props,
-			lastVisit,
-			owner,
-			agents: [],
-			projects: [],
-			change: async (input) => {
-				// Only the submitted editor may replace its draft. Preserve other editors across a refresh.
-				const selected = input.id ?? 'new';
-				const ownForm =
-					input.action === 'create' || input.action === 'revise' || input.action === 'finish';
-				const draft = Array.from(root.querySelectorAll<HTMLElement>('[data-editor]')).find(
-					(el) => el.dataset.editor === selected && el.querySelector('form[data-dirty]')
-				);
-				if (draft && !ownForm) {
-					draft.scrollIntoView?.({ block: 'center' });
-					throw new Error('Save or discard the open edit on this goal first.');
-				}
-				const r = (await feature.invoke('goal', input as never)) as {
-					outcome: string;
-					reason?: string;
-				};
-				if (r.outcome !== 'committed') throw new Error(r.reason || 'Work did not save the change.');
-				await render(ownForm ? selected : undefined);
-			},
-			read: async <T>(input: ReadInput) => {
-				const r: unknown = await feature.invoke('read', input as never);
-				const o = r && typeof r === 'object' ? (r as { owner?: unknown }).owner : undefined;
-				if (typeof o === 'string') owner = o;
-				return r as T;
-			},
-			go: (params) => context.host.navigation.openPage({ id: PAGE_ID, params: clean(params) }),
-			href: (params) => context.host.navigation.pageHref({ id: PAGE_ID, params: clean(params) }),
-			open: (ref) => context.host.navigation.openPage({ id: PAGE_ID, params: target(ref) }),
-			hrefFor: (ref) => context.host.navigation.pageHref({ id: PAGE_ID, params: target(ref) }),
-			session: (key) => sessions.get(key) ?? (sessionsLoaded ? null : undefined),
-			openSession: (key) => {
-				const agentId = /^agent:([^:]+):/.exec(key)?.[1];
-				context.host.sessions.open({ sessionKey: key, ...(agentId ? { agentId } : {}) });
-			},
-			expanded
-		};
-	}
-
-	// Chips carry their session key; when titles arrive or change, each one is redrawn in place.
-	function repaintChips() {
-		const c = ctx();
-		for (const el of root.querySelectorAll<HTMLElement>('[data-session]'))
-			el.replaceWith(sessionChip(c, el.dataset.session!, el.dataset.at ?? null));
-	}
-
-	async function page(c: Ctx): Promise<Node> {
+	const heading = el('h2', 'Across your conversations');
+	root.append(heading, el('p', 'Checking recent conversations…'));
+	async function render() {
+		const mine = ++rev;
 		try {
-			const p = c.params;
-			return p.project
-				? await projectView(c, p.project)
-				: p.task
-					? await taskView(c, p.task)
-					: p.job
-						? await jobView(c, p.job)
-						: p.q !== undefined
-							? await searchView(c, p.q)
-							: await homeView(c);
-		} catch (error) {
-			return h(
-				'div',
-				{ class: 'fw-error', role: 'alert' },
-				h('p', null, String((error as Error).message ?? error))
+			const { goals: notes, coverage } = (await client.invoke('read', { view: 'home' })) as {
+				goals: Note[];
+				coverage: string;
+			};
+			if (mine !== rev || ctx.signal.aborted) return;
+			const body = el('div');
+			function section(
+				label: string,
+				lines: (n: Note) => string[],
+				empty: string,
+				optional = false
+			) {
+				const group = el('section');
+				group.append(el('h3', label));
+				for (const note of notes)
+					for (const line of lines(note)) {
+						const item = el('article');
+						item.append(el('p', line));
+						const details = el(
+							'small',
+							note.agent.replace(/^agent:/, '') + ' · ' + new Date(note.at).toLocaleString()
+						);
+						const open = el('button', 'Open chat');
+						open.onclick = () =>
+							ctx.host.sessions.open({ sessionKey: note.session, agentId: note.agent.slice(6) });
+						if (note.basis && note.basis !== line) item.append(el('blockquote', note.basis));
+						item.append(details, open);
+						if (optional) {
+							const dismiss = el('button', 'Dismiss');
+							dismiss.onclick = async () => {
+								dismiss.disabled = true;
+								try {
+									await client.invoke('dismiss', { id: note.id, idea: line });
+									await render();
+								} catch {
+									dismiss.disabled = false;
+									dismiss.textContent = 'Could not dismiss · Retry';
+								}
+							};
+							item.append(dismiss);
+						}
+						group.append(item);
+					}
+				if (group.children.length === 1) {
+					if (!empty) return;
+					group.append(el('p', empty));
+				}
+				body.append(group);
+			}
+			section(
+				'What changed after my reply',
+				(n) =>
+					[
+						n.correction,
+						n.delivery && 'Delivery ' + n.delivery + '. ' + n.delivery_check,
+						n.notice && n.notice !== 'posted' ? 'Chat follow-up unconfirmed.' : undefined
+					].filter(Boolean) as string[],
+				''
 			);
+			section(
+				'What needs you',
+				(n) => (n.decision ? [n.decision] : []),
+				'No open questions found.'
+			);
+			section(
+				'What’s happening',
+				(n) => {
+					const text = [n.goal, n.update, ...n.restrictions].filter(Boolean).join(' · ');
+					return text ? [text] : [];
+				},
+				'Keep talking as usual. Continuing work will appear here.'
+			);
+			section('What could we do?', (n) => n.ideas, 'No new suggestions.', true);
+			root.replaceChildren(heading, el('small', coverage), body);
+		} catch {
+			if (mine === rev)
+				root.replaceChildren(
+					heading,
+					el('p', 'Could not load your conversations. Reopen Work to retry.')
+				);
 		}
 	}
-
-	// The host scrolls an inner element, not the window; a new page starts at its top.
-	const scroller = () => {
-		for (let el = container.parentElement; el; el = el.parentElement)
-			if (/auto|scroll/.test(getComputedStyle(el).overflowY)) return el;
-		return null;
-	};
-
-	async function render(saved?: string) {
-		const mine = ++generation;
-		const c = ctx();
-		const key = JSON.stringify(Object.entries(c.params).sort());
-		const body = await page(c);
-		if (mine !== generation || context.signal.aborted) return;
-		// Keep what is being typed in the search field when only the data changed.
-		const typing = root.querySelector<HTMLInputElement>('.fw-search-input');
-		const keep = typing && typing === document.activeElement ? typing : null;
-		if (shown === key && 'querySelectorAll' in body) {
-			const drafts = Array.from(root.querySelectorAll<HTMLElement>('[data-editor]')).filter(
-				(el) => el.dataset.editor !== saved && el.querySelector('form[data-dirty]')
-			);
-			for (const editor of drafts) {
-				const target = Array.from(
-					(body as Element).querySelectorAll<HTMLElement>('[data-editor]')
-				).find((el) => el.dataset.editor === editor.dataset.editor);
-				// Keep the original version check; never apply stale values to newer work.
-				if (target) target.replaceWith(editor);
-			}
-		}
-		root.replaceChildren(body);
-		if (keep) {
-			const next = root.querySelector<HTMLInputElement>('.fw-search-input');
-			if (next) {
-				next.value = keep.value;
-				next.focus();
-				next.setSelectionRange(keep.selectionStart, keep.selectionEnd);
-			}
-		}
-		if (key !== shown && shown !== null) {
-			const s = scroller();
-			if (s) s.scrollTop = 0;
-		}
-		shown = key;
-	}
-
-	const off = feature.on('changed', () => {
-		// Preserve unsaved owner edits. A stale version is rejected on save.
-		if (!root.querySelector('.fw-goal-controls details[open]')) void render();
-	});
+	const off = client.on('changed', () => void render());
 	void render();
 	return {
 		update(next: ControlUiViewContext) {
-			context = next;
+			ctx = next;
 			void render();
 		},
 		dispose() {
+			rev++;
 			off();
-			watch.dispose();
 			root.remove();
 		}
 	};

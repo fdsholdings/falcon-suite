@@ -1,5 +1,5 @@
 import { getPluginRuntimeGatewayRequestScope } from 'openclaw/plugin-sdk/plugin-runtime';
-import type { Actor } from '../store/types.js';
+type Actor = { kind: 'human'; id: string };
 
 type Client = {
 	invalidated?: boolean;
@@ -14,7 +14,7 @@ type Client = {
 
 /**
  * The person behind a Control UI request, from the Gateway's authenticated connection — never from
- * request parameters. Work is shared per Gateway (spec §1), so a verified operator connection with no
+ * request parameters. A verified operator connection with no
  * named profile (a paired browser, or the gateway token) is the Gateway owner.
  */
 export function humanFromClient(client: Client | undefined): Actor | null {

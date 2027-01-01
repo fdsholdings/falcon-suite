@@ -1,7 +1,7 @@
 {
   "id": "fredbot-work",
   "name": "Fredbot Work",
-  "description": "A record of what your agents do for you, kept from your conversations.",
+  "description": "Private follow-through from conversations.",
   "version": "2.0.0-dev.0",
   "categories": [
     "agent-orchestration"
@@ -10,9 +10,9 @@
     "type": "object",
     "additionalProperties": false,
     "properties": {
-      "legacyTools": {
+      "review": {
         "type": "boolean",
-        "description": "Enable previous tool names during the compatibility release. Defaults to existing legacy stores only."
+        "description": "Review eligible private chats with their model. May incur model charges."
       }
     }
   },
@@ -20,9 +20,9 @@
     "onStartup": true
   },
   "controlUi": {
-    "entry": "dist/control-ui/359eccca425134fe06d65cb2fd9d056e20bb2c154afff7770d9af458864f0e34/index.js",
+    "entry": "dist/control-ui/ec0984c183752e390a728f596549db6c6aa0fe8cf6c77d653fd631da157c21cd/index.js",
     "styles": [
-      "dist/control-ui/359eccca425134fe06d65cb2fd9d056e20bb2c154afff7770d9af458864f0e34/index.css"
+      "dist/control-ui/ec0984c183752e390a728f596549db6c6aa0fe8cf6c77d653fd631da157c21cd/index.css"
     ]
   },
   "legacyPluginIds": [
@@ -30,21 +30,10 @@
   ],
   "contracts": {
     "tools": [
-      "fredbot_work_ask",
-      "fredbot_work",
-      "fredbot_work_finding",
-      "fredbot_work_goal",
-      "fredbot_work_job",
-      "fredbot_work_plan",
-      "fredbot_work_read",
-      "fredbot_work_task",
-      "falcon_work_ask",
-      "falcon_work",
-      "falcon_work_finding",
-      "falcon_work_job",
-      "falcon_work_plan",
-      "falcon_work_read",
-      "falcon_work_task"
+      "fredbot_work_read"
+    ],
+    "conversationAccess": [
+      "read"
     ]
   }
 }

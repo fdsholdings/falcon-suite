@@ -271,6 +271,10 @@ test('Gateway narrows compiled action selectors and denies forbidden actions und
 				for (const prefix of suffix === 'work_goal' ? ['fredbot'] : ['fredbot', 'falcon']) {
 					const name = prefix + '_' + suffix;
 					const tool = app.tool(name);
+					if (pkg === 'work') {
+						assert.equal(tool, undefined, 'retired operation ' + name);
+						continue;
+					}
 					assert.equal(tool.name, name);
 					const [restricted] = applyGatewayToolPolicy([tool], config);
 					assert.ok(restricted, name);
@@ -498,19 +502,22 @@ test(
 test(
 	'OpenClaw ' +
 		version +
-		' reads an existing Work project after restart; rollback restores the pre-upgrade schema',
+		' preserves the old Work database byte for byte across restarts without exposing its tools',
 	async () => {
 		const state = mkdtempSync(join(base, 'work-'));
 		const dir = join(state, 'falcon-work');
 		mkdirSync(dir);
 		const dbFile = join(dir, 'work.db');
-		const { SCHEMA, GOAL_TABLES } = await import('../packages/work/dist/store/schema.js');
+
 		const db = new DatabaseSync(dbFile);
-		db.exec(SCHEMA.replace(GOAL_TABLES, '') + ';PRAGMA user_version=100');
+		db.exec(
+			'CREATE TABLE project(id,title,outcome,created_at,updated_at,version);PRAGMA user_version=100'
+		);
 		db.exec(
 			"INSERT INTO project(id,title,outcome,created_at,updated_at,version) VALUES('preview','Review preview','Preview only','2026-01-01','2026-01-01',1)"
 		);
 		db.close();
+		const bytes = readFileSync(dbFile);
 		const old = { plugins: { entries: { 'falcon-work': { enabled: true } } } };
 		writeFileSync(join(state, 'openclaw.json'), JSON.stringify(old));
 		preflight(state);
@@ -521,18 +528,18 @@ test(
 		for (let i = 0; i < 2; i++) {
 			const app = await start(installed, state, next);
 			try {
-				for (const name of ['falcon_work_read', 'fredbot_work_read']) {
-					const project = await app.call(name, { view: 'project', id: 'preview' });
-					assert.equal(project.title, 'Review preview');
-				}
-				assert.ok(!app.tool('falcon_work_goal'));
+				assert.ok(app.tool('fredbot_work_read'));
+				assert.ok(!app.tool('falcon_work_read'));
+				assert.ok(!app.tool('fredbot_work_goal'));
+				assert.equal((await app.call('fredbot_work_read', { view: 'home' })).goals.length, 0);
+				assert.deepEqual(readFileSync(dbFile), bytes);
 			} finally {
 				await app.stop();
 			}
 		}
 		assert.ok(!existsSync(join(state, 'fredbot-work')));
 		const upgraded = new DatabaseSync(dbFile, { readOnly: true });
-		assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, 101);
+		assert.equal(upgraded.prepare('PRAGMA user_version').get().user_version, 100);
 		upgraded.close();
 		const restored = join(base, 'restored');
 		cpSync(backup, restored, { recursive: true });

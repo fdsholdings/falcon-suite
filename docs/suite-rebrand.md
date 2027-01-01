@@ -2,7 +2,7 @@
 
 **Compatibility release · review candidate.** The change prepares four separately installable packages. It does not rename a repository, move a registry listing, provision an account or upgrade a running Gateway. Release and deployment require separate approval.
 
-Work adds Goals and Suggestions alongside existing projects and tasks. Config lets you review per-agent settings. Tools replaces the integrations page. Vault keeps its KeePassXC database and supports both generations of provider keys during the transition. There is no automatic transfer of credentials, permissions or data between customers.
+Work is a breaking replacement. It reviews private conversations for missed follow-ups. Config lets you review per-agent settings. Tools replaces the integrations page. Vault keeps its KeePassXC database and supports both generations of provider keys during the transition. There is no automatic transfer of credentials, permissions or data between customers.
 
 ## One-release migration map
 
@@ -22,27 +22,22 @@ The earlier Agents name was a proposal, not an installed package. The private ro
 | `falcon_link_accounts` | `fredbot_tools_accounts` |
 | `falcon_link_status`   | `fredbot_tools_status`   |
 | `falcon_vault`         | `fredbot_vault`          |
-| `falcon_work`          | `fredbot_work`           |
-| `falcon_work_ask`      | `fredbot_work_ask`       |
-| `falcon_work_finding`  | `fredbot_work_finding`   |
-| `falcon_work_job`      | `fredbot_work_job`       |
-| `falcon_work_plan`     | `fredbot_work_plan`      |
-| `falcon_work_read`     | `fredbot_work_read`      |
-| `falcon_work_task`     | `fredbot_work_task`      |
 
-`fredbot_work_goal` is new, not an alias. Manifests declare the legacy plugin IDs and tool contracts for discovery and policy. Fresh installs expose Fredbot tool names only. On upgrades the legacy directory enables aliases, or the migrated entry's `config.legacyTools: true` enables them without a directory. Set it to `false` to rehearse retirement. Old names call the same validated factories, not another plugin, service, hook or database. Apply policy changes to **both** tool names while aliases are enabled. Do not invoke both for the same job.
+**Work breaks compatibility.** The planner, clerk, jobs, commands and all prior Work tools retire. The only agent operation is `fredbot_work_read`, scoped to a verified private turn. Stop here if an automation depends on old Work. Audit prompts, schedules and tool policies first; replace old calls deliberately. Existing Work policy names can remain as inert denials. Explicitly review the new conversation read access and potential model cost.
+
+For Tools and Vault, manifests declare the legacy plugin IDs and tool contracts for discovery and policy. Fresh installs expose Fredbot tool names only. On upgrades the legacy directory enables aliases, or the migrated entry's `config.legacyTools: true` enables them without a directory. Set it to `false` to rehearse retirement. Old names call the same validated factories, not another plugin, service, hook or database. Apply policy changes to **both** tool names while aliases are enabled. Do not invoke both for the same job.
 
 ### Tool access during migration
 
-OpenClaw expands plugin groups by **exact ID**. For example, `tools.allow: ["read", "falcon-*"]` does not grant any Suite tool. The migration renames exact groups such as `falcon-vault` to `fredbot-vault`, but never turns a wildcard into a plugin grant. A tool pattern such as `falcon_work_*` gets explicit counterparts for matching existing tools, not a grant for the new goal tool. Review exact Work group grants separately: they cover the whole plugin, including goals.
+OpenClaw expands plugin groups by **exact ID**. For example, `tools.allow: ["read", "falcon-*"]` does not grant any Suite tool. The migration renames exact groups such as `falcon-vault` to `fredbot-vault`, but never turns a wildcard into a plugin grant. A tool pattern such as `falcon_work_*` gets explicit counterparts for matching existing tools, not an execution grant. Review exact Work group grants separately: they cover the whole plugin, including private reading.
 
-For `tools.gatewayPolicy`, list each permitted tool in `allow`. For tools with an `action` selector, also specify the allowed actions in `actions` (for example, `"fredbot_work_goal": ["progress"]` or `"fredbot_vault": ["list", "get"]`). The migration normalizes Suite tool keys such as `FALCON_VAULT` and copies the same limits to both names. If equivalent keys disagree, reconcile them before retrying. Questions and plans have no `action` selector; use tool-level access for them.
+For `tools.gatewayPolicy`, list each permitted tool in `allow`. For tools with an `action` selector, also specify the allowed actions in `actions` (for example, `"fredbot_vault": ["list", "get"]`). The migration normalizes Suite tool keys such as `FALCON_VAULT` and copies the same limits to both names. If equivalent keys disagree, reconcile them before retrying.
 
 ### State and Vault ownership
 
 - Use the existing `<state>/falcon-link/`, `falcon-vault/` and `falcon-work/` directories in place. New installations use `fredbot-tools/`, `fredbot-vault/` and `fredbot-work/`. Never merge trees. Two directories for one component, links instead of directories, retired separate preview stores or unknown schemas require manual reconciliation before startup.
 - Retain Tools' whole directory, including account IDs, CLI files, install receipts and `provision.json`. Preserve external CLI homes, paths, callback files, and the original keyring environment. CLI-specific keys win, then `FREDBOT_TOOLS_KEYRING_PASSWORD`, then the existing `FALCON_LINK_KEYRING_PASSWORD`. Do not introduce a different fallback key or re-run provisioning just to rename a plugin.
-- Work opens the released schema 100 and adds goal tables (101). Older schemas 1/2 must **not** be started as an empty database. Keep unsupported installations on their previous build pending a separate conversion. Never point older code at the upgraded file.
+- Work leaves schemas 100 and 101 untouched. Restore the old version with its snapshot to access that archive. New working context lives in a separate follow-through.db. Older schemas 1/2 must **not** be started as an empty database. Keep unsupported installations on their previous build pending a separate conversion. Never point older code at the upgraded file.
 - Vault and the separate resolver share one `vault.lock` and `audit.db` in the selected directory. Keep `<state>/passwords.kdbx` and `<state>/vault.key` together at the root. The executable remains `bin/resolve-secrets.mjs`; there is no separate branded system CLI.
 - **A plugin alias is insufficient for SecretRefs.** OpenClaw looks up `secrets.providers.<alias>.pluginIntegration.pluginId` exactly. Change it and `integrationId` from `falcon-vault` to `fredbot-vault` before startup. Both integration IDs are declared for this release, but the owner must be the installed ID. Keep every provider alias (including custom aliases), `secrets.defaults.exec`, and existing path/UUID SecretRefs. The candidate also adds the `fredbot-vault` provider for new references. Do not overwrite an unrelated provider or guess between different configurations.
 
@@ -80,7 +75,7 @@ Example after migration: an existing `{ "source":"exec", "provider":"company", "
 
 4. **Review the private diff.** Confirm one entry per component, unchanged disabled states, hook decisions, settings and unrelated values. Check `plugins.allow`, `plugins.deny`, slots, tool policy including wildcard matches, agent/provider/sender restrictions and `tools.gatewayPolicy.actions`. Compare effective access for each role; stop on any unexpected access. Review configuration outside this file separately, including automation-specific allowlists. Do not change arbitrary prompt text or SecretRefs by global replacement.
 5. **Replace, do not overlay.** With the Gateway stopped, use the supported installer in an isolated maintenance environment to replace each old package with the approved, verified version and same channel. Keep the previous artifact and install record in the rollback snapshot. Use the host's installation records for the new artifacts, not a stale legacy path or checksum. An actual installed old ID takes precedence over its alias. Verify that only one generation is discoverable, including explicit load paths. Merge the reviewed settings into the installation's config without losing unrelated installer changes. Check the resolver and parent plugin directories are not writable by group or others. Do not start with old provider ownership or enable a previously disabled service.
-6. **Validate and restart.** Check configuration and install records before startup. On a controlled start verify single service ownership, existing Work items, account selection, permissions and callback protocol, and intact Vault history. Test a synthetic old and new call, an explicit denial, an existing SecretRef and a new UUID reference. Run `openclaw secrets audit --check --allow-exec` and `openclaw secrets reload` privately only after reviewing the configured executables. Check again after a full restart. Resume normal writes and schedules only after sign-off.
+6. **Validate and restart.** Check configuration and install records before startup. On a controlled start verify single service ownership, unchanged Work archive, account selection, permissions and callback protocol, and intact Vault history. Test a synthetic old and new call, an explicit denial, an existing SecretRef and a new UUID reference. Run `openclaw secrets audit --check --allow-exec` and `openclaw secrets reload` privately only after reviewing the configured executables. Check again after a full restart. Resume normal writes and schedules only after sign-off.
 
 ## Rollback
 
