@@ -662,7 +662,13 @@ const feature = defineFeaturePlugin({
 						? actor.id
 						: source?.verified && source.audience === 'owner-private'
 							? source.owner
-							: actor.id;
+							: !source &&
+								  context.source === 'tool' &&
+								  !context.tool.requesterSenderId &&
+								  !(context.tool as { requesterProfile?: unknown }).requesterProfile &&
+								  !(context.tool as { memoryAudience?: unknown }).memoryAudience
+								? w.owner
+								: actor.id;
 				switch (i.view) {
 					case 'goals':
 					case 'home': {
