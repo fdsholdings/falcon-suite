@@ -60,10 +60,10 @@ export function memoryClass(ctx: HookContext): MemoryClass {
 	// A conversation grant can be a group routed to :main, a non-owner DM
 	// or an inherited audience. A background trigger never widens that grant.
 	if (ctx.memoryAudience?.kind === 'conversation') return 'unknown';
-	if (chatType === 'direct') return 'private';
+	if (ctx.memoryAudience?.kind !== 'owner-private' && key.endsWith(':main')) return 'unknown';
 	if (/:(subagent|subagents|cron|heartbeat|acp|isolated):/.test(key)) return 'background';
 	if (ctx.jobId || (ctx.trigger && ctx.trigger !== 'user')) return 'background';
-	return key || ctx.memoryAudience?.kind === 'owner-private' ? 'private' : 'unknown';
+	return ctx.memoryAudience?.kind === 'owner-private' ? 'private' : 'unknown';
 }
 
 function memoryEligible(ctx: HookContext, memory: MemorySettings): boolean {

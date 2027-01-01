@@ -16,7 +16,7 @@
 		"validate": "npm run validate --workspaces",
 		"test": "npm test --workspaces",
 		"test:migration": "node --test scripts/migration.test.mjs",
-		"stage:check": "node scripts/stage.mjs link preview 9.0.0-preview.1 --check && node scripts/stage.mjs vault production 9.0.0 --check && node scripts/stage.mjs config production 9.0.0 --check && node scripts/stage.mjs work preview 0.1.0-preview.1 --check",
+		"stage:check": "node scripts/stage.mjs link preview 9.0.0-preview.1 --check && node scripts/stage.mjs vault production 9.0.0 --check && node scripts/stage.mjs config production 9.0.0 --check && node scripts/stage.mjs config preview 9.0.0-preview.1 --check && node scripts/stage.mjs link production 9.0.0 --check && node scripts/stage.mjs vault preview 9.0.0-preview.1 --check && node scripts/stage.mjs work preview 0.1.0-preview.1 --check",
 		"format": "prettier --write .",
 		"format:check": "prettier --check ."
 	},
