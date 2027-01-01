@@ -28,8 +28,8 @@ function renamed(list) {
 	return [...new Set(list.map((id) => ids.get(id) ?? id))];
 }
 
-// Policy names ignore case. Expand a wildcard only to known counterparts, never a broader glob.
-// Plugin-id rules follow ownership. Individual tool rules cover both names during the window.
+// OpenClaw expands plugin groups by exact ID only. Globs match individual tool names,
+// so only mirror those matches between old and new names during the compatibility window.
 function policyNames(list, deny) {
 	check(Array.isArray(list) && list.every((x) => typeof x === 'string'), 'Invalid tool policy.');
 	const result = new Set(list.map((rule) => ids.get(rule.trim().toLowerCase()) ?? rule));
@@ -54,9 +54,32 @@ function policyNames(list, deny) {
 	// A new operation gets no implicit individual grant, but still respects an old family denial.
 	if (deny && covers('falcon_work_goal') && !covers('fredbot_work_goal'))
 		result.add('fredbot_work_goal');
-	for (const [legacy, current] of ids) if (covers(legacy) && !covers(current)) result.add(current);
 	return [...result];
 }
+
+const legacyNames = new Map([...names].map(([old, id]) => [id, old]));
+function migrateActions(actions) {
+	if (!record(actions)) return;
+	// The Gateway compares normalized tool names. Reject conflicting ceilings before
+	// mirroring them, including duplicates that differ only in case or whitespace.
+	const rules = new Map();
+	for (const [key, rule] of Object.entries(actions)) {
+		const normalized = key.trim().toLowerCase();
+		const id = names.get(normalized) ?? normalized;
+		if (!legacyNames.has(id) && id !== 'fredbot_work_goal') continue;
+		check(
+			!rules.has(id) || isDeepStrictEqual(rules.get(id), rule),
+			'Conflicting Gateway tool action rules.'
+		);
+		rules.set(id, rule);
+		delete actions[key];
+	}
+	for (const [id, rule] of rules) {
+		actions[id] = rule;
+		if (legacyNames.has(id)) actions[legacyNames.get(id)] = rule;
+	}
+}
+
 function migratePolicy(policy) {
 	if (!record(policy)) return;
 	for (const key of ['allow', 'alsoAllow', 'deny'])
@@ -66,17 +89,7 @@ function migratePolicy(policy) {
 	const gate = policy.gatewayPolicy;
 	if (gate) {
 		migratePolicy(gate);
-		const actions = gate.actions;
-		if (record(actions))
-			for (const [old, id] of names) {
-				if (Object.hasOwn(actions, old) && Object.hasOwn(actions, id))
-					check(
-						isDeepStrictEqual(actions[old], actions[id]),
-						'Conflicting Gateway tool action rules.'
-					);
-				if (Object.hasOwn(actions, old)) actions[id] = actions[old];
-				else if (Object.hasOwn(actions, id)) actions[old] = actions[id];
-			}
+		migrateActions(gate.actions);
 	}
 }
 // Visit the host's policy layers, not arbitrary extension config, prompts or SecretRef targets.

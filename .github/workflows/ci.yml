@@ -19,6 +19,11 @@ jobs:
       - run: npm run build
       - run: npm run validate
       - run: npm test
-      - run: npm run test:migration
+      - name: Verify upgrades and SecretRefs
+        # Hosted toolcache Node can be group-writable. Keep the resolver's permission check.
+        run: |
+          bin="$(mktemp -d "$RUNNER_TEMP/secretref.XXXXXX")"
+          install -m 0700 "$(command -v node)" "$bin/node"
+          PATH="$bin:$PATH" "$bin/node" --test scripts/migration.test.mjs
       - run: node --test scripts/continuity.test.mjs
       - run: npm run stage:check

@@ -8,6 +8,7 @@ import {
 	mkdirSync,
 	mkdtempSync,
 	readFileSync,
+	readdirSync,
 	rmSync,
 	statSync,
 	symlinkSync,
@@ -169,6 +170,127 @@ test('configuration migration preserves settings, denials, action ceilings, alia
 	assert.deepEqual(migrateConfig({}), {});
 	const unrelated = { agents: { list: [{ subagents: { delegateToolsTo: ['falcon-work'] } }] } };
 	assert.deepEqual(migrateConfig(unrelated), unrelated);
+});
+
+test('OpenClaw expands exact plugin IDs but not globs into plugin grants across migration', async () => {
+	// The host policy pipeline has no public SDK export. Locate its bundled function
+	// without pinning the build hash or minified export key; fail if it moves.
+	const dist = join(sdk, 'dist');
+	const chunk = readdirSync(dist).find((file) => /^tool-policy-pipeline-.*\.mjs$/.test(file));
+	assert.ok(chunk, 'Expected OpenClaw tool policy pipeline in ' + version);
+	const pipeline = Object.values(await import(join(dist, chunk))).find(
+		(fn) => fn.name === 'applyToolPolicyPipeline'
+	);
+	assert.ok(pipeline, 'Expected applyToolPolicyPipeline in ' + version);
+	const visible = (policy, tools) =>
+		pipeline({
+			tools: [{ name: 'read' }, ...tools],
+			toolMeta: (tool) => (tool.pluginId ? tool : undefined),
+			steps: [{ label: 'tools.allow', policy }]
+		}).map((tool) => tool.name);
+	const before = [
+		{ name: 'falcon_link_accounts', pluginId: 'falcon-link' },
+		{ name: 'falcon_vault', pluginId: 'falcon-vault' },
+		{ name: 'falcon_work_task', pluginId: 'falcon-work' }
+	];
+	const after = [
+		{ name: 'falcon_link_accounts', pluginId: 'fredbot-tools' },
+		{ name: 'fredbot_tools_accounts', pluginId: 'fredbot-tools' },
+		{ name: 'falcon_vault', pluginId: 'fredbot-vault' },
+		{ name: 'fredbot_vault', pluginId: 'fredbot-vault' },
+		{ name: 'falcon_work_task', pluginId: 'fredbot-work' },
+		{ name: 'fredbot_work_task', pluginId: 'fredbot-work' },
+		{ name: 'fredbot_work_goal', pluginId: 'fredbot-work' }
+	];
+	for (const [rule, oldAccess, newAccess] of [
+		['falcon-*', [], []],
+		['falcon-vault', ['falcon_vault'], ['falcon_vault', 'fredbot_vault']],
+		['falcon_work_*', ['falcon_work_task'], ['falcon_work_task', 'fredbot_work_task']]
+	]) {
+		const tools = { allow: ['read', rule] };
+		assert.deepEqual(visible(tools, before), ['read', ...oldAccess]);
+		assert.deepEqual(visible(migrateConfig({ tools }).tools, after), ['read', ...newAccess]);
+	}
+});
+
+test('Gateway action rules normalize both names without dropping or widening conflicting ceilings', () => {
+	const migrate = (actions) =>
+		migrateConfig({ tools: { gatewayPolicy: { actions } } }).tools.gatewayPolicy.actions;
+	const rules = migrate({ ' FALCON_VAULT ': ['list'], falcon_vault: ['list'], OTHER: ['read'] });
+	assert.deepEqual(rules, { falcon_vault: ['list'], fredbot_vault: ['list'], OTHER: ['read'] });
+	assert.deepEqual(migrate(rules), rules);
+	for (const key of ['falcon_vault', 'Fredbot_Vault']) {
+		assert.throws(
+			() => migrate({ FALCON_VAULT: ['list'], [key]: ['retrieve'] }),
+			/Conflicting Gateway/
+		);
+	}
+});
+
+test('Gateway narrows compiled action selectors and denies forbidden actions under both tool names', async () => {
+	const { applyGatewayToolPolicy, createGatewayToolPolicyAssertion } = await import(
+		join(sdk, 'dist/plugin-sdk/agent-harness-tool-runtime.js')
+	);
+	const state = mkdtempSync(join(base, 'policy-'));
+	await externalDatabase(state);
+	const config = migrateConfig({
+		plugins: { entries: { 'falcon-work': {}, 'falcon-vault': {} } },
+		tools: {
+			gatewayPolicy: {
+				allow: [
+					'falcon_vault',
+					'fredbot_work_goal',
+					'falcon_work_task',
+					'falcon_work_job',
+					'falcon_work_ask',
+					'falcon_work_plan'
+				],
+				actions: {
+					FALCON_VAULT: ['list', 'get'],
+					fredbot_work_goal: ['progress'],
+					falcon_work_task: ['create'],
+					Fredbot_Work_Job: ['create']
+				}
+			}
+		}
+	});
+	for (const pkg of ['vault', 'work']) {
+		const app = await start(await install(state, pkg), state, config);
+		try {
+			const cases =
+				pkg === 'vault'
+					? [['vault', ['list', 'get'], 'retrieve']]
+					: [
+							['work_goal', ['progress'], 'create'],
+							['work_task', ['create'], 'complete'],
+							['work_job', ['create'], 'retire'],
+							['work_ask'],
+							['work_plan']
+						];
+			for (const [suffix, allowed, denied] of cases) {
+				for (const prefix of suffix === 'work_goal' ? ['fredbot'] : ['fredbot', 'falcon']) {
+					const name = prefix + '_' + suffix;
+					const tool = app.tool(name);
+					assert.equal(tool.name, name);
+					const [restricted] = applyGatewayToolPolicy([tool], config);
+					assert.ok(restricted, name);
+					const action = restricted.parameters.properties.action;
+					if (!allowed) {
+						assert.equal(action, undefined);
+						continue;
+					}
+					assert.equal(action.type, 'string');
+					assert.deepEqual(action.enum, allowed);
+					assert.ok(tool.parameters.properties.action.enum.includes(denied));
+					const authorize = createGatewayToolPolicyAssertion(restricted, config);
+					for (const action of allowed) assert.doesNotThrow(() => authorize({ action }));
+					assert.throws(() => authorize({ action: denied }), /Gateway tool policy denies/);
+				}
+			}
+		} finally {
+			await app.stop();
+		}
+	}
 });
 
 test('offline candidate never overwrites source or prior output; rollback retains original settings and records', () => {

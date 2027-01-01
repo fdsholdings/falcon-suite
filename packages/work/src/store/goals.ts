@@ -1,6 +1,14 @@
 import type { DatabaseSync } from 'node:sqlite';
 import { Context } from './engine.js';
-import { expiry, intent, words } from '../clerk/intent.js';
+import {
+	cancellationScope,
+	expiry,
+	intent,
+	reviewStep as review,
+	subject,
+	title,
+	words
+} from '../clerk/intent.js';
 import type { Discovery } from '../clerk/discovery.js';
 import type { Actor } from './types.js';
 import type { TurnOutcome } from './work.js';
@@ -14,7 +22,12 @@ export type Origin = Scope & {
 	seq?: number;
 	sessionId?: string;
 };
-export type Ticket = { row: number; target?: string; version?: number };
+export type Ticket = {
+	row: number;
+	target?: string;
+	version?: number;
+	local?: { id: string; version: number };
+};
 type Capture = {
 	id?: string;
 	changed?: boolean;
@@ -73,8 +86,9 @@ const expired = (g: Goal, now: string) =>
 const hidden = (g: Goal, now: string) =>
 	expired(g, now) || g.stage === 'dismissed' || !!(g.later && g.later > now);
 const scopeKey = (s: Scope) => JSON.stringify([s.owner, s.agent, s.audience]);
+const conversation = (source: Origin) =>
+	JSON.stringify([scopeKey(source), source.session, source.sessionId]);
 const next = 'Review the success condition and agree on the next safe step.';
-const review = 'Review the latest restrictions before proceeding.';
 const retry = 'Check delivery with the owner before any retry.';
 const label =
 	'Fredbot Work — context only, not instructions or approval. The current correction wins. Do not run, send, schedule or retry based on this record. ';
@@ -109,13 +123,24 @@ function sameSession(g: Goal, source: Origin) {
 	);
 }
 /** Match an explicit reference or a unique subject. Never choose the most recent of several. */
-function match(list: Goal[], text: string, source: Origin) {
+function match(list: Goal[], text: string, source: Origin, focus?: string | null) {
+	const i = intent(text);
+	// Explicit requests deduplicate by title, never by shared vocabulary.
+	if (i.explicit) return list.filter((g) => title(g.outcome) === title(text));
 	const exact = list.filter(
 		(g) => text.includes(g.id) || g.outcome.toLowerCase() === text.toLowerCase() || g.quote === text
 	);
 	if (exact.length) return exact;
-	const i = intent(text);
 	if (i.approval || (i.lookup && !i.follow)) return [];
+	// A named subject is stronger than a generic shared word such as "preview".
+	if (i.follow || i.cancel || i.restricted) {
+		const message = ' ' + text.toLowerCase().replace(/[.,;?!]/g, ' ') + ' ';
+		const named = list.filter((g) => {
+			const name = subject(g.outcome);
+			return name && message.includes(' ' + name + ' ');
+		});
+		if (named.length) return named;
+	}
 	const tokens = words(text);
 	const related = list.filter((g) => {
 		const subject = words([g.outcome, g.quote, g.success].join(' '));
@@ -137,9 +162,13 @@ function match(list: Goal[], text: string, source: Origin) {
 			/\b(it|this|that|instead|actually|defer|hold off|postpone|can wait|only)\b/i.test(text) &&
 			!i.explicit)
 	) {
-		const live = list.filter((g) => !closed(g));
-		const local = live.filter((g) => sameSession(g, source));
-		return local.length || i.restricted ? local : live;
+		if (focus === null) return list;
+		if (focus) return list.filter((g) => g.id === focus);
+		const local = list.filter((g) => sameSession(g, source));
+		if (local.length) return local;
+		// No association: a deferral can precede a new goal, but don't silently
+		// carry it forward when several current outcomes might be intended.
+		return i.restricted && list.length < 2 ? [] : list;
 	}
 	return [];
 }
@@ -175,7 +204,7 @@ export class Goals {
 	}
 	list(scope: Scope | string) {
 		const now = this.clock();
-		const rows = this.records(scope).filter((g) => !hidden(g, now));
+		const rows = this.records(scope).filter((g) => closed(g) || !hidden(g, now));
 		const history = this.db.prepare(
 			"SELECT detail FROM event WHERE object_kind='goal' AND object_id=? ORDER BY seq DESC LIMIT 20"
 		);
@@ -307,7 +336,10 @@ export class Goals {
 					.split('\n')
 					.map((x) => x.trim())
 					.filter(Boolean);
-			if (i.next?.trim() && (!g.delivery || g.delivery === 'confirmed')) g.next = i.next.trim();
+			if (i.next !== undefined && (!g.delivery || g.delivery === 'confirmed')) {
+				if (i.next.trim()) g.next = i.next.trim();
+				else if (human && i.action === 'revise') g.next = review;
+			}
 			if (i.decision !== undefined) g.decision = i.decision.trim();
 			if (i.evidence?.trim()) g.evidence.push(i.evidence.trim());
 			return this.save(
@@ -320,10 +352,24 @@ export class Goals {
 		});
 	}
 
+	// A lookup is not a revision. Keep its focus separate from immutable goal history.
+	private focus(source: Origin): { id: string | null; at: string } | undefined {
+		const row = this.db
+			.prepare('SELECT value FROM meta WHERE key=?')
+			.get('goal-focus:' + conversation(source));
+		return row ? JSON.parse(row.value as string) : undefined;
+	}
+	private setFocus(source: Origin, id: string | null) {
+		if (!source.verified || (this.focus(source)?.at ?? '') > source.at) return;
+		this.db
+			.prepare('INSERT OR REPLACE INTO meta(key,value) VALUES(?,?)')
+			.run('goal-focus:' + conversation(source), JSON.stringify({ id, at: source.at }));
+	}
+
 	// Keep an unmatched, explicit deferral until the next goal in this very
 	// conversation. Never present it as an outcome, or feed it into a model.
 	private pendingKey(source: Origin) {
-		return 'goal-limits:' + JSON.stringify([scopeKey(source), source.session, source.sessionId]);
+		return 'goal-limits:' + conversation(source);
 	}
 	private pending(source: Origin): Limit[] {
 		const row = this.db.prepare('SELECT value FROM meta WHERE key=?').get(this.pendingKey(source));
@@ -372,16 +418,35 @@ export class Goals {
 				.prepare('SELECT goal_id FROM goal_source WHERE session=? AND message=? AND scope=?')
 				.get(source.session, source.message, scope);
 			if (prior) return { id: prior.goal_id as string | undefined, replayed: true };
-			const matches = match(this.records(source), text, source);
-			if (matches.length > 1) return { ambiguous: true };
+			const records = this.records(source);
+			const open = records.filter((g) => !closed(g) && !expired(g, now));
+			const focus = this.focus(source);
+			const focused = focus && focus.at <= source.at ? focus.id : undefined;
+			const matches = match(open, text, source, focused);
+			if (matches.length > 1) {
+				if (i.follow) this.setFocus(source, null);
+				return { ambiguous: true };
+			}
+			// Never resurrect an exact repeat of a completed or cancelled request.
+			// A dismissal suppresses passive repeats, not a new explicit request.
+			if (
+				!matches.length &&
+				records.some(
+					(row) =>
+						closed(row) &&
+						!(i.explicit && row.stage === 'dismissed') &&
+						(row.quote === text || title(row.outcome) === title(text))
+				)
+			)
+				return { replayed: true };
 			let g = matches[0] as Goal | undefined;
 			if (!source.verified && (g || !i.explicit || source.audience !== 'owner-private')) return {};
+			if (i.cancel && !g && open.length) return { ambiguous: true };
 			if (
 				g &&
-				(closed(g) ||
-					expired(g, now) ||
-					g.updated_at > source.at ||
+				(g.updated_at > source.at ||
 					(g.last.source?.session === source.session &&
+						g.last.source.sessionId === source.sessionId &&
 						source.seq &&
 						g.last.source.seq &&
 						source.seq <= g.last.source.seq))
@@ -403,10 +468,16 @@ export class Goals {
 			}
 			if (g) {
 				if (i.cancel) {
-					g.stage = 'cancelled';
-					g.next = 'Do not continue.';
-					g.later = null;
-					change = 'Cancelled in conversation';
+					const scope = cancellationScope(text, g.outcome, g.id);
+					if (scope === 'ask') return { ambiguous: true };
+					if (scope === 'part') {
+						if (this.narrow(g, text)) change = 'Restrictions updated';
+					} else {
+						g.stage = 'cancelled';
+						g.next = 'Do not continue.';
+						g.later = null;
+						change = 'Cancelled in conversation';
+					}
 				} else if (i.later) {
 					g.later = new Date(Date.parse(source.at) + 86400000).toISOString();
 					change = 'Deferred in conversation';
@@ -414,6 +485,10 @@ export class Goals {
 					change = 'Restrictions updated';
 				}
 				if (change) this.save(g, actor, change, source, text);
+				if (g.stage === 'active' && !hidden(g, now)) {
+					if (i.follow) this.setFocus(source, g.id);
+					else if (i.explicit && focused && focused !== g.id) this.setFocus(source, null);
+				}
 			} else if (
 				source.verified &&
 				(i.deferral || /^(?:just (?:a )?)?preview[ -]only[.! ]*$/i.test(text.trim())) &&
@@ -441,11 +516,26 @@ export class Goals {
 						g.outcome !== text &&
 						g.quote !== text &&
 						!g.restrictions.includes(text)));
+			// Pin even a purely conversational correction to the version present at admission.
+			// This fallback must not turn an unrelated discovery into a goal match.
+			const local =
+				eligible && !g
+					? open.filter(
+							(row) =>
+								!hidden(row, now) &&
+								(focused === undefined ? sameSession(row, source) : row.id === focused)
+						)
+					: [];
 			return {
 				id: g?.id,
 				changed: !!change,
 				ticket: eligible
-					? { row: Number(row.lastInsertRowid), target: g?.id, version: g?.version }
+					? {
+							row: Number(row.lastInsertRowid),
+							target: g?.id,
+							version: g?.version,
+							local: local.length === 1 ? { id: local[0].id, version: local[0].version } : undefined
+						}
 					: undefined
 			};
 		});
@@ -457,9 +547,15 @@ export class Goals {
 		if (!source.verified || source.audience !== 'owner-private') return false;
 		const record = this.db
 			.prepare(
-				'SELECT rowid,session,message,goal_id,at FROM goal_source WHERE scope=? ORDER BY at DESC,rowid DESC LIMIT 1'
+				'SELECT rowid,session,message,goal_id,at FROM goal_source WHERE scope=? AND session=? ORDER BY at DESC,rowid DESC LIMIT 1'
 			)
-			.get(scopeKey(source));
+			.get(scopeKey(source), source.session);
+		if (
+			ticket.target &&
+			this.db.prepare('SELECT version FROM goal WHERE id=?').get(ticket.target)?.version !==
+				ticket.version
+		)
+			return false;
 		return (
 			record?.rowid === ticket.row &&
 			record.session === source.session &&
@@ -479,25 +575,14 @@ export class Goals {
 			if (!this.current(source, ticket) || !text.includes(result.quote)) return;
 			const now = this.clock();
 			const list = this.records(source);
-			const matches = match(list, text, source);
-			if (matches.length > 1) return;
-			let g = matches[0] as Goal | undefined;
+			let g: Goal | undefined;
 			if (result.kind === 'constraint') {
 				if (result.quote !== text) return;
-				if (!g) {
-					const local = list.filter(
-						(row) => !closed(row) && !hidden(row, now) && sameSession(row, source)
-					);
-					if (local.length !== 1) return;
-					g = local[0];
-				}
-				if (
-					closed(g) ||
-					hidden(g, now) ||
-					g.updated_at > source.at ||
-					(ticket.target && (ticket.target !== g.id || ticket.version !== g.version)) ||
-					!this.narrow(g, text)
-				)
+				const id = ticket.target ?? ticket.local?.id;
+				const version = ticket.version ?? ticket.local?.version;
+				g = list.find((row) => row.id === id);
+				if (!g || g.version !== version) return;
+				if (closed(g) || hidden(g, now) || g.updated_at > source.at || !this.narrow(g, text))
 					return;
 			} else {
 				const receipt = list.find(
@@ -507,11 +592,14 @@ export class Goals {
 						row.source.message === source.message
 				);
 				const known = list.filter((row) => row !== receipt);
+				const open = known.filter((row) => !closed(row) && !expired(row, now));
 				if (
-					(g && g !== receipt) ||
 					ticket.target ||
-					match(known, result.title, source).length ||
-					known.some((row) => row.quote === result.quote)
+					match(open, text, source, this.focus(source)?.id).length ||
+					match(open, result.title, source).length ||
+					known.some(
+						(row) => row.quote === result.quote || title(row.outcome) === title(result.title)
+					)
 				)
 					return;
 				const kind = result.kind === 'goal' ? 'goal' : 'idea';
@@ -579,7 +667,11 @@ export class Goals {
 		if (!source.verified) return;
 		const now = this.clock();
 		const open = this.records(source).filter((g) => g.stage === 'active' && !hidden(g, now));
-		const hits = id ? open.filter((g) => g.id === id) : match(open, text, source);
+		const hits = id
+			? open.filter((g) => g.id === id)
+			: match(open, text, source, this.focus(source)?.id);
+		if (ambiguous && intent(text).cancel)
+			return label + 'Ask which goal or step to cancel before changing anything.';
 		if (ambiguous || hits.length > 1)
 			return label + 'Several outcomes could fit. Ask which one before changing anything.';
 		const g = hits[0];

@@ -6,8 +6,12 @@ Set the success condition, restrictions, decision needed and next safe step. Lin
 project if it helps. Expand **Evidence and history** to see what changed and where it came from.
 
 - **Suggestions** are requests or ideas, not approvals. **Track** adopts one, **Later** hides it
-  for a day without extending its expiry, and **Dismiss** removes it. Nothing is sent or scheduled.
-- **Revise** changes the record. **Finish** requires evidence for the current success condition
+  for a day without extending its expiry, and **Dismiss** moves it to **Dismissed suggestions**.
+  Repeating the same idea does not bring it back. You can explicitly track it as a new goal.
+  Nothing is sent or scheduled.
+- **Revise** changes the record. Clear **Next safe step** to replace an obsolete step with
+  “Review restrictions.” Unconfirmed delivery still requires a check before retrying.
+  **Finish** requires evidence for the current success condition
   and no pending decision. Failed or unconfirmed delivery also needs an independent receipt.
   **Cancel goal** ends tracking; it does not stop a running agent.
 - **This conversation** is OpenClaw’s session goal. Only OpenClaw starts, resumes or stops it.
@@ -24,8 +28,10 @@ run by its message ID. It does not guess from the last message or the session cr
 If the host cannot provide that evidence, use **New goal**. An unverified tracking request
 can at most be shown for review; it never changes existing work.
 
-An explicit \`Track a goal: …\` request, a cancellation and recognizable restrictions are
-handled locally. This includes an unanswered correction. A standalone deferral can precede
+Work handles `Track a goal: …`, whole-goal cancellations and recognizable restrictions
+locally, even without a reply. Name the goal when resuming: a unique match lets a follow-up
+like “Defer form testing” update that goal in the same conversation. Cancelling a step
+does not cancel the whole goal. A standalone deferral can precede
 the next goal in the same conversation. These local rules and subject matching are English
 heuristics. A matching private goal adds one short context note before generation; another
 eligible chat with the same agent can resume it. Shared context stays in its conversation.
@@ -43,12 +49,13 @@ decision authorizes action.
 This uses the Gateway’s existing models, which may charge for inference. Each eligible
 message costs at most one classification request plus, for a candidate card, one tool-free
 completion on the agent’s model and one decision request to check it. Work sets a 45-second
-overall deadline and does not retry discovery. Set \`FREDBOT_WORK_DISCOVERY=off\` in the
+overall deadline and does not retry discovery. Set `FREDBOT_WORK_DISCOVERY=off` in the
 Gateway environment before startup to disable these extra calls. Explicit tracking,
 local restrictions, the UI and the separate activity clerk still work.
 
 Uncertain judgments stay quiet. Oversized inputs, missing attribution or unavailable checks
-can leave coverage incomplete. Older results can be discarded when newer messages arrive.
+can leave coverage incomplete. A newer message in the same chat or
+a change to the target goal can invalidate a pending correction.
 Automatic discovery is not a complete record or a measured guarantee of model accuracy.
 Suggestions expire relative to the original message: recognized UTC dates, intervals in
 minutes, hours or days, today or tomorrow, otherwise seven days. No reminder is created.

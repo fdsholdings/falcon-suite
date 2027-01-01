@@ -34,12 +34,50 @@ export function expiry(text: string, at: string): string {
 	return Number.isFinite(until) ? new Date(until).toISOString() : at;
 }
 
+const tracking = /^(?:please )?track (?:a |this )?(?:goal|outcome):\s*/i;
+const cancellation =
+	/^(?:please |actually[,:]? |let's )*(?:cancel|never ?mind|forget|drop|stop working on|scrap|abandon|disregard)\b/i;
+
+export const reviewStep = 'Review restrictions.';
+
+export function title(text: string) {
+	return text
+		.trim()
+		.replace(tracking, '')
+		.toLowerCase()
+		.replace(/[.! ]+$/, '');
+}
+
+// A full subject can be named without the tracking command or trailing restrictions.
+export function subject(text: string) {
+	return title(text)
+		.replace(/\s+only[.;].*$/, '')
+		.replace(/\s+only$/, '')
+		.replace(/^(?:prepare )?(?:the )?/, '');
+}
+
+export function cancellationScope(text: string, outcome: string, id: string) {
+	const command = text.trim().replace(/’/g, "'");
+	if (!cancellation.test(command)) return 'ask';
+	const object = title(command.replace(cancellation, '')).replace(/^(?:the )?goal[: ]+/, '');
+	const name = subject(outcome);
+	if (
+		object === id ||
+		object === title(outcome) ||
+		/^(?:this|that|the) goal$/.test(object) ||
+		(name && object.replace(/^the /, '') === name)
+	)
+		return 'whole';
+	if (name && (object.endsWith(' for ' + name) || object.endsWith(' for the ' + name)))
+		return 'part';
+	return 'ask';
+}
+
 export function intent(text: string) {
 	const s = text.trim().replace(/’/g, "'");
 	const cancel =
-		/^(?:please |actually[,:]? |let's )*(?:cancel|never ?mind|forget|drop|stop working on|scrap|abandon|disregard)\b/i.test(
-			s
-		) || /\b(?:don't|do not) (?:pursue|proceed with|continue|do (?:that|it|this))\b/i.test(s);
+		cancellation.test(s) ||
+		/\b(?:don't|do not) (?:pursue|proceed with|continue|do (?:that|it|this))\b/i.test(s);
 	const later =
 		/^(?:(?:actually|please)[,:]? )*(?:not now|later|pause (?:this|it|that|the goal)|put (?:this|it|that) on hold|defer (?:this|it|that|the goal))\b/i.test(
 			s
@@ -57,7 +95,7 @@ export function intent(text: string) {
 		/\b(?:only|no|not yet|do not|don't|defer|hold off|postpone|can wait|save (?:the )?.{1,50} for later|wait on|without|instead|except|skip|avoid|never|not until|leave .{1,60} for later)\b/i.test(
 			s
 		);
-	const explicit = /^(?:please )?track (?:a |this )?(?:goal|outcome):\s*\S/i.test(s);
+	const explicit = tracking.test(s) && !!title(s);
 	const deferral = /^(?:(?:actually|please)[,:]? )*(?:defer|postpone|hold off)\b/i.test(s);
 	const follow =
 		/\b(?:resume|continue|carry on|progress|where (?:were we|did we|are we)|what's next|pick (?:it|this) up|status|my goals?)\b/i.test(

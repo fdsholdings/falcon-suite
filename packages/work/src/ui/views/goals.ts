@@ -1,3 +1,4 @@
+import { reviewStep } from '../../clerk/intent.js';
 import type { Ctx } from '../app.js';
 import type { HomePage } from '../types.js';
 import type { GoalBoard, GoalChange } from '../../store/goals.js';
@@ -87,7 +88,7 @@ function controls(c: Ctx, g?: Item) {
 							success: success.input.value,
 							restrictions: restrictions.input.value,
 							decision: decision.input.value,
-							...(next.input.value ? { next: next.input.value } : {})
+							...(g || next.input.value ? { next: next.input.value.trim() || reviewStep } : {})
 						});
 					}
 				}
@@ -196,12 +197,14 @@ function card(c: Ctx, g: Item) {
 					g.receipt ? ' · ' + g.receipt : null
 				)
 			: null,
-		h(
-			'p',
-			null,
-			h('strong', null, 'Next: '),
-			suggested && !g.reason ? 'Choose whether to track. No action is approved.' : g.next
-		),
+		g.stage === 'dismissed'
+			? null
+			: h(
+					'p',
+					null,
+					h('strong', null, 'Next: '),
+					suggested && !g.reason ? 'Choose whether to track. No action is approved.' : g.next
+				),
 		h(
 			'p',
 			{ class: 'fw-meta' },
@@ -251,6 +254,8 @@ function card(c: Ctx, g: Item) {
 }
 
 export function goalSections(c: Ctx, d: HomePage) {
+	const past = d.past.filter((g) => g.stage !== 'dismissed');
+	const dismissed = d.past.filter((g) => g.stage === 'dismissed');
 	const local = {
 		...c,
 		owner: d.owner,
@@ -270,12 +275,12 @@ export function goalSections(c: Ctx, d: HomePage) {
 			d.coverage ? h('p', { class: 'fw-banner', role: 'status' }, d.coverage) : null,
 			controls(local),
 			d.goals.length ? d.goals.map((g) => card(local, g)) : empty('No active goals.'),
-			d.past.length
+			past.length
 				? h(
 						'details',
 						null,
 						h('summary', null, 'Finished and cancelled'),
-						d.past.map((g) => card(local, g))
+						past.map((g) => card(local, g))
 					)
 				: null
 		),
@@ -290,7 +295,15 @@ export function goalSections(c: Ctx, d: HomePage) {
 			),
 			d.suggestions.length
 				? d.suggestions.map((g) => card(local, g))
-				: empty('No open suggestions.')
+				: empty('No open suggestions.'),
+			dismissed.length
+				? h(
+						'details',
+						null,
+						h('summary', null, 'Dismissed suggestions'),
+						dismissed.map((g) => card(local, g))
+					)
+				: null
 		)
 	];
 }

@@ -79,16 +79,9 @@ export const contract = defineFeatureContract({
 				'Record progress on an active goal (action progress, id and expected_version from fredbot_work_read view=goals; evidence, next safe step, or a new decision). Only the person can create, revise, adopt, postpone, dismiss, cancel or verify completion here. Never starts work, changes permissions or controls the OpenClaw session goal.',
 			input: Type.Object(
 				{
-					action: Lit([
-						'progress',
-						'create',
-						'revise',
-						'track',
-						'later',
-						'dismiss',
-						'cancel',
-						'finish'
-					]),
+					action: Type.String({
+						enum: ['progress', 'create', 'revise', 'track', 'later', 'dismiss', 'cancel', 'finish']
+					}),
 					id: Type.Optional(Id),
 					expected_version: Type.Optional(Type.Integer({ minimum: 1 })),
 					agent: Type.Optional(Id),
@@ -190,7 +183,9 @@ export const contract = defineFeatureContract({
 			description: `${NOTE} Track a Task: one deliverable with a definition of done, standalone or in a Project or Job. action create (title, description, done_when, project? milestone? job?, depends_on?, start?) · start · wait (waiting_for, waiting_on: who or what it waits on, resume_when, follow_up_at?) · resume · complete (result, evidence: at least one source) · abandon (reason?).`,
 			input: Type.Object(
 				{
-					action: Lit(['create', 'start', 'wait', 'resume', 'complete', 'abandon']),
+					action: Type.String({
+						enum: ['create', 'start', 'wait', 'resume', 'complete', 'abandon']
+					}),
 					id: Type.Optional(Type.String({ maxLength: 128, ...d('The Task, except for create') })),
 					title: Type.Optional(Str(240, 'create: what the Task achieves')),
 					description: Type.Optional(Str(12000, 'create: what it involves')),
@@ -230,15 +225,17 @@ export const contract = defineFeatureContract({
 			description: `${NOTE} Keep a Job: an ongoing duty you carry out for the person, never finished (e.g. "watch the support inbox and draft a reply to everything"). action create (title, instructions, automations?) · edit (id, title?, instructions?) · pause · resume · retire (id, reason?) · link_automation / unlink_automation (id, automation: the OpenClaw automation that runs it).`,
 			input: Type.Object(
 				{
-					action: Lit([
-						'create',
-						'edit',
-						'pause',
-						'resume',
-						'retire',
-						'link_automation',
-						'unlink_automation'
-					]),
+					action: Type.String({
+						enum: [
+							'create',
+							'edit',
+							'pause',
+							'resume',
+							'retire',
+							'link_automation',
+							'unlink_automation'
+						]
+					}),
 					id: Type.Optional(Type.String({ maxLength: 128, ...d('The Job, except for create') })),
 					title: Type.Optional(Str(240, 'create, edit: the duty')),
 					instructions: Type.Optional(Str(12000, 'create, edit: what to do, and any limits')),

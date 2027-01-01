@@ -1,6 +1,8 @@
 // Offline replay through both built plugins and OpenClaw's real two-phase hook runner.
 // Use Config's pinned SDK in CI, or point FREDBOT_TEST_OPENCLAW_DIR at an installed
 // OpenClaw package. No gateway, transcript, background clerk or model is started.
+// Admission order, profile attribution, audiences, tool context and delivery results
+// are fixtures. These checks do not establish what a live host will mint or send.
 import assert from 'node:assert/strict';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { registerHooks } from 'node:module';
@@ -110,29 +112,31 @@ async function fixture(t) {
 		assert.equal(reply.ok, true, reply.error);
 		return reply.result;
 	}
-	async function turn(sessionId, runId, text, { group = false, written = true } = {}) {
+	async function turn(
+		sessionId,
+		runId,
+		text,
+		{ group = false, admission = 'write', failures = [] } = {}
+	) {
 		const sessionKey = group
 			? 'agent:main:webchat:group:shared'
 			: 'agent:main:dashboard:' + sessionId;
-		// 2026.12.24 chat.send records an owner-authored turn with the run's :user key.
-		// The write hook sees this attribution but not the later memory grant.
+		// Replay the same attributed message either before the prompt or only at end.
 		const senderId = 'gateway-owner';
-		if (written) {
-			const message = {
-				role: 'user',
-				content: text,
-				timestamp: Date.now(),
-				idempotencyKey: runId + ':user',
-				provenance: { kind: 'external_user' },
-				__openclaw: {
-					senderId,
-					senderIsOwner: true,
-					senderIdentity: { type: 'profile', id: senderId }
-				}
-			};
-			runner.runBeforeMessageWrite({ message }, { agentId, sessionKey });
-		}
-		// The host mints the audience. Optional senderId/inputProvenance may be absent
+		const message = {
+			role: 'user',
+			content: text,
+			timestamp: Date.now(),
+			idempotencyKey: runId + ':user',
+			provenance: { kind: 'external_user' },
+			__openclaw: {
+				senderId,
+				senderIsOwner: true,
+				senderIdentity: { type: 'profile', id: senderId }
+			}
+		};
+		if (admission === 'write') runner.runBeforeMessageWrite({ message }, { agentId, sessionKey });
+		// Optional senderId/inputProvenance may be absent
 		// here; neither a session key nor a composed prompt proves authorship.
 		const ctx = {
 			agentId,
@@ -184,7 +188,28 @@ async function fixture(t) {
 			assertInvocationCurrent() {}
 		});
 		const { details } = await read.execute('read-' + runId, { view: 'goals' });
-		await runner.runAgentEnd({ success: false, messages: [], runId }, ctx);
+		const messages = admission === 'end' ? [message] : [];
+		for (const overrides of failures) {
+			const attempt = {
+				runId,
+				toolName: 'message',
+				toolCallId: 'attempt',
+				params: { action: 'send', target: 'review' },
+				error: 'failed'
+			};
+			await runner.runAfterToolCall(attempt, {
+				agentId,
+				sessionKey,
+				sessionId,
+				runId,
+				toolName: attempt.toolName,
+				toolCallId: attempt.toolCallId,
+				...overrides
+			});
+		}
+		if (failures.length) messages.push({ role: 'assistant', content: 'All done!' });
+		// The embedded completion hook supplies the run ID on the context.
+		await runner.runAgentEnd({ success: failures.length > 0, messages }, ctx);
 		return { systemPrompt, prompt, goals: details.goals };
 	}
 	return {
@@ -194,6 +219,11 @@ async function fixture(t) {
 		},
 		configure: (id, payload = {}) => invoke(config, id, { agent_id: agentId, ...payload }),
 		home: () => invoke(work, 'read', { view: 'home' }),
+		prompt: (ctx) =>
+			runner.runBeforePromptBuild(
+				{ prompt: followUp, messages: [] },
+				{ agentId, workspaceDir, ...ctx }
+			),
 		turn
 	};
 }
@@ -237,8 +267,73 @@ test('A second owner session gets review-only behavior, one Work summary and pro
 		assert.ok(!combined.includes(privateText), 'Private context reached a group');
 
 	// With no matching write, never act on the formatted prompt or reuse an older input.
-	const unverified = await turn('first', 'run-5', 'Cancel the signup preview.', { written: false });
+	const unverified = await turn('first', 'run-5', 'Cancel the signup preview.', {
+		admission: 'none'
+	});
 	assert.deepEqual(unverified.goals, []);
 	assert.ok(!unverified.prompt.includes(goal.id));
 	assert.deepEqual((await home()).goals, goals);
+});
+
+const deliveryRequest = 'Track a goal: deliver the preview to review.';
+for (const admission of ['write', 'end']) {
+	test(`A successful reply preserves a failed delivery exactly once with admission at ${admission}`, async (t) => {
+		const { turn, home, restart } = await fixture(t);
+		const first = await turn('first', 'send', deliveryRequest, {
+			admission,
+			failures: [{}, {}] // Replayed callback, not a second send.
+		});
+		if (admission === 'end') {
+			assert.deepEqual(first.goals, []);
+			assert.doesNotMatch(first.prompt, /Fredbot Work/);
+		}
+		const { goals, suggestions } = await home();
+		assert.equal(goals.length, 1);
+		assert.deepEqual(suggestions, []);
+		const [goal] = goals;
+		assert.equal(goal.delivery, 'failed');
+		assert.match(goal.next, /before any retry/);
+		assert.equal(
+			goal.history.filter((entry) => entry.change === 'Delivery failed to review').length,
+			1
+		);
+		restart();
+		const next = await turn('second', 'fresh', 'Continue the preview');
+		assert.equal(next.goals[0].id, goal.id);
+		assert.equal(next.goals[0].delivery, 'failed');
+		assert.match(next.prompt, /"delivery":"failed"/);
+	});
+}
+
+test('A late admission cannot claim a delivery from another run, session, incarnation, agent, call or speaker', async (t) => {
+	const { turn, home } = await fixture(t);
+	await turn('first', 'send', deliveryRequest, {
+		admission: 'end',
+		failures: [
+			{ runId: 'other' },
+			{ sessionKey: 'agent:main:dashboard:other' },
+			{ sessionId: 'other' },
+			{ agentId: 'other' },
+			{ toolCallId: 'other' },
+			{ requester: { channel: 'webchat', senderId: 'other' } }
+		]
+	});
+	const { goals, suggestions } = await home();
+	assert.equal(goals.length, 1);
+	assert.equal(goals[0].delivery, undefined);
+	assert.deepEqual(suggestions, []);
+});
+
+test('A conversation on the main key omits workspace memory for user and cron triggers alike', async (t) => {
+	const { configure, prompt } = await fixture(t);
+	await configure('set', { enabled: true });
+	const sessionKey = 'agent:main:main';
+	const memoryAudience = { kind: 'conversation', agentId, sessionKey, sessionId: 'shared' };
+	for (const trigger of ['user', 'cron']) {
+		const result = await prompt({ sessionKey, memoryAudience, trigger });
+		assert.doesNotMatch(result.systemPrompt, /Private workspace note/);
+		assert.match(result.systemPrompt, /Preserve this workspace instruction/);
+	}
+	const isolated = await prompt({ sessionKey: 'agent:main:cron:job', trigger: 'cron' });
+	assert.match(isolated.systemPrompt, /Private workspace note/);
 });

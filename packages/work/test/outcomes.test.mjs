@@ -158,6 +158,155 @@ function transport(card) {
 	};
 }
 
+async function mountHome(t, a) {
+	const { document } = parseHTML('<html><body><main></main></body></html>');
+	globalThis.document = document;
+	t.after(() => delete globalThis.document);
+	const signal = new AbortController().signal;
+	const calls = [];
+	const host = {
+		pluginId: plugin.id,
+		signal,
+		request: async (_, r) => {
+			calls.push(r.actionId);
+			return { ok: true, result: await a.ui(r.actionId, r.payload) };
+		},
+		onEvent: () => () => {},
+		sessions: { observe: () => ({ dispose() {} }), open() {} },
+		navigation: { pageHref: () => '/work' }
+	};
+	const page = mountWork(document.querySelector('main'), { host, signal, props: {} });
+	t.after(() => page.dispose());
+	await tick();
+	const root = document.querySelector('main');
+	return { root, calls, document };
+}
+
+const otherChat = { sessionKey: 'agent:main:dashboard:b', sessionId: 'second' };
+const createPreview = (a, subject) =>
+	a.ui('goal', {
+		action: 'create',
+		agent: 'agent:main',
+		outcome: 'Prepare the ' + subject + ' preview',
+		success: 'Reviewers can open the preview.',
+		next: 'Test forms'
+	});
+
+test('Resuming a Work preview anchors a deferral across chats, even after restart', async (t) => {
+	for (const subject of ['website', 'signup']) {
+		const a = open(t);
+		const { id } = await createPreview(a, subject);
+		const resume = 'Where were we on the ' + subject + ' preview?';
+		assert.match(a.prompt(resume, 'resume').appendContext, /Test forms/);
+		assert.equal((await a.home()).goals[0].version, 1);
+		const b = open(t, a.dir);
+		b.prompt('Defer form testing.', 'defer');
+		const context = b.prompt(resume, 'other', otherChat).appendContext;
+		assert.ok(context.includes(id));
+		assert.match(context, /Defer form testing/);
+		assert.doesNotMatch(context, /Test forms/);
+		const [goal] = (await b.home()).goals;
+		assert.deepEqual(goal.restrictions, ['Defer form testing.']);
+		assert.equal(goal.history[0].source.message, 'defer');
+	}
+});
+
+test('An ambiguous preview resume asks which goal; a named resume focuses only that conversation incarnation', async (t) => {
+	const a = open(t);
+	const signup = await createPreview(a, 'signup');
+	const website = await createPreview(a, 'website');
+	assert.match(a.prompt('Defer form testing.', 'unclear').appendContext, /ask which/i);
+	assert.match(a.prompt('Resume the preview', 'both').appendContext, /ask which/i);
+	assert.match(a.prompt('Defer form testing.', 'ambiguous').appendContext, /ask which/i);
+	assert.ok(
+		a.prompt('Where were we on the signup preview?', 'signup').appendContext.includes(signup.id)
+	);
+	a.prompt('Defer form testing.', 'reset', { sessionId: 'replacement' });
+	assert.ok((await a.home()).goals.every((g) => g.version === 1));
+	a.prompt('Defer form testing.', 'focused');
+	const { goals } = await a.home();
+	assert.deepEqual(goals.find((g) => g.id === signup.id).restrictions, ['Defer form testing.']);
+	assert.equal(goals.find((g) => g.id === website.id).version, 1);
+});
+
+test('Clearing Next on the revision form replaces the obsolete step in the record and context', async (t) => {
+	const a = open(t);
+	await createPreview(a, 'website');
+	const { root, document } = await mountHome(t, a);
+	const form = root.querySelector('article.fw-goal form');
+	for (const label of form.querySelectorAll('label')) {
+		if (label.textContent.startsWith('Restrictions'))
+			label.querySelector('textarea').value = 'Defer form testing.';
+		if (label.textContent.startsWith('Next safe step')) label.querySelector('textarea').value = '';
+	}
+	form.dispatchEvent(new document.defaultView.Event('submit', { cancelable: true }));
+	await tick();
+	const [goal] = (await a.home()).goals;
+	assert.equal(goal.version, 2);
+	assert.deepEqual(goal.restrictions, ['Defer form testing.']);
+	assert.equal(goal.next, 'Review restrictions.');
+	const context = a.prompt('Resume the website preview', 'next').appendContext;
+	assert.match(context, /Review restrictions/);
+	assert.doesNotMatch(context, /Test forms/);
+});
+
+test('Cancelling form testing for the website preview narrows the preview without cancelling the goal', async (t) => {
+	const a = open(t);
+	await createPreview(a, 'website');
+	assert.match(a.prompt('Cancel the form testing.', 'unclear').appendContext, /ask which/i);
+	assert.equal((await a.home()).goals[0].version, 1);
+	const limit = 'Cancel the form testing for the website preview';
+	a.prompt(limit, 'partial');
+	const { goals, past } = await a.home();
+	assert.equal(goals.length, 1);
+	assert.deepEqual(past, []);
+	assert.deepEqual(goals[0].restrictions, [limit]);
+	assert.doesNotMatch(
+		a.prompt('Resume the website preview', 'resume', otherChat).appendContext,
+		/Test forms/
+	);
+	a.prompt('Cancel the website preview.', 'whole');
+	assert.equal((await a.home()).past[0].stage, 'cancelled');
+});
+
+test('Explicit signup and billing previews stay distinct; exact repeats do not duplicate or transfer restrictions', async (t) => {
+	const a = open(t);
+	const signup = 'Track a goal: prepare the signup preview only. Do not publish.';
+	const billing = 'Track a goal: prepare the billing preview.';
+	for (const [index, text] of [signup, billing, signup, billing].entries())
+		a.prompt(text, 'request-' + index);
+	const { goals } = await a.home();
+	assert.equal(goals.length, 2);
+	assert.deepEqual(goals.find((g) => g.outcome === signup).restrictions, [signup]);
+	assert.deepEqual(goals.find((g) => g.outcome === billing).restrictions, []);
+	assert.ok(goals.every((g) => g.version === 1));
+	assert.match(a.prompt('Resume the signup preview', 'signup').appendContext, /Do not publish/);
+	const other = a.prompt('Resume the billing preview', 'billing').appendContext;
+	assert.match(other, /billing preview/);
+	assert.doesNotMatch(other, /signup|Do not publish/);
+});
+
+test('Dismissal suppresses passive fan repeats but allows explicit tracking and leaves read-only history', async (t) => {
+	const a = open(t, undefined, transport(fan));
+	await a.turn(fan.quote, 'idea');
+	const [s] = (await a.home()).suggestions;
+	await a.ui('goal', { action: 'dismiss', id: s.id, expected_version: s.version });
+	await a.turn(fan.quote, 'passive');
+	assert.deepEqual((await a.home()).suggestions, []);
+	const { root } = await mountHome(t, a);
+	const history = [...root.querySelectorAll('summary')].find(
+		(el) => el.textContent === 'Dismissed suggestions'
+	).parentElement;
+	assert.ok(history.textContent.includes(fan.title));
+	assert.equal(history.querySelector('form'), null);
+	a.prompt('Track a goal: ' + fan.title, 'explicit');
+	const board = await a.home();
+	assert.equal(board.goals.length, 1);
+	assert.notEqual(board.goals[0].id, s.id);
+	assert.ok(board.goals[0].outcome.includes(fan.title));
+	assert.equal(board.past.find((g) => g.id === s.id).stage, 'dismissed');
+});
+
 test('Preview-only repeat preserves deferred testing, survives restart and narrows even without a reply', async (t) => {
 	const a = open(t);
 	const preview = 'Track a goal: prepare the signup preview only. Do not publish.';
@@ -305,26 +454,7 @@ test('Work Home offers a timed fan idea exactly once; UI Track records no approv
 	assert.equal(d.suggestions.length, 1);
 	const [s] = d.suggestions;
 	assert.equal(Date.parse(s.expires) - Date.parse(s.source.at), 1800000);
-	const { document } = parseHTML('<html><body><main></main></body></html>');
-	globalThis.document = document;
-	t.after(() => delete globalThis.document);
-	const signal = new AbortController().signal;
-	const calls = [];
-	const host = {
-		pluginId: plugin.id,
-		signal,
-		request: async (_, r) => {
-			calls.push(r.actionId);
-			return { ok: true, result: await a.ui(r.actionId, r.payload) };
-		},
-		onEvent: () => () => {},
-		sessions: { observe: () => ({ dispose() {} }), open() {} },
-		navigation: { pageHref: () => '/work' }
-	};
-	const page = mountWork(document.querySelector('main'), { host, signal, props: {} });
-	t.after(() => page.dispose());
-	await tick();
-	const root = document.querySelector('main');
+	const { root, calls } = await mountHome(t, a);
 	assert.match(root.textContent, /Goals.*Suggestions.*fan off.*Everything in motion/s);
 	assert.match(root.textContent, /This conversation/);
 	assert.ok(root.textContent.includes(fan.reason));
@@ -670,6 +800,30 @@ test('No composed prompt, older user, mismatched profile, internal turn or share
 	assert.equal(a.jobs.has('discovery:other'), false);
 	assert.equal(model.calls.length, 0);
 	assert.deepEqual((await a.home()).goals, []);
+});
+
+test('An unrelated private chat does not discard a pending definition, but a newer target revision does', async (t) => {
+	for (const revise of [false, true]) {
+		const model = transport({ kind: 'constraint' });
+		const a = open(t, undefined, model);
+		a.prompt('Track a goal: prepare the signup preview only.', 'start');
+		a.end('start');
+		const correction = 'By “ship” I mean release a new preview version.';
+		a.prompt(correction, 'define');
+		a.end('define');
+		const pending = a.flush('define');
+		assert.equal(model.calls.length, 1);
+		a.prompt(
+			revise ? 'Prepare the signup preview only; defer form testing.' : 'What time is it?',
+			'other',
+			otherChat
+		);
+		await pending;
+		const [g] = (await a.home()).goals;
+		assert.equal(g.version, 2);
+		assert.equal(g.history[0].source.message, revise ? 'other' : 'define');
+		assert.equal(g.restrictions.includes(correction), !revise);
+	}
 });
 
 test('A delayed semantic definition cannot overwrite a newer restriction, even when the first model call already started', async (t) => {

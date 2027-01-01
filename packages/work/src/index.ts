@@ -16,6 +16,8 @@ import {
 	admitted,
 	historical,
 	sameToolScope,
+	sameDeliveryRequester,
+	type DeliveryRequester,
 	currentInput,
 	privateInput,
 	type UserInput,
@@ -28,8 +30,19 @@ import { Clerk, type Msg } from './clerk/clerk.js';
 /** How long a session stays quiet before the writer looks at it (spec §3.1). */
 const IDLE_MS = 10 * 60 * 1000;
 
+type Receipt = {
+	outcome: TurnOutcome;
+	callId?: string;
+	sessionId?: string;
+	requester?: DeliveryRequester;
+};
+
 type RunState = {
+	runId: string;
+	sessionId?: string;
 	outcomes: TurnOutcome[];
+	pending: Receipt[];
+	receiptIds: Set<string>;
 	request: string | null;
 	source?: Origin;
 	goal?: string;
@@ -138,14 +151,25 @@ const feature = defineFeaturePlugin({
 				/* best effort */
 			}
 		};
-		const runState = (id: string | undefined): RunState | null => {
-			if (!id) return null;
-			let s = runs.get(id);
+		const scopeKey = (agent: string, session: string, id: string) =>
+			JSON.stringify([agent, session, id]);
+		const runState = (id: string | undefined, ctx: Hook): RunState | null => {
+			if (!id || !ctx.agentId || !ctx.sessionKey || (ctx.runId && id !== ctx.runId)) return null;
+			const key = scopeKey(ctx.agentId, ctx.sessionKey, id);
+			let s = runs.get(key);
 			if (!s) {
-				s = { outcomes: [], request: null, done: false };
-				runs.set(id, s);
+				s = {
+					runId: id,
+					outcomes: [],
+					pending: [],
+					receiptIds: new Set(),
+					request: null,
+					done: false
+				};
+				runs.set(key, s);
 				if (runs.size > 500) runs.delete(runs.keys().next().value as string);
 			}
+			if (s.sessionId && ctx.sessionId && s.sessionId !== ctx.sessionId) return null;
 			return s;
 		};
 
@@ -364,16 +388,39 @@ const feature = defineFeaturePlugin({
 		// hook. Join it to the *same* admission, never to the latest chat entry.
 		// Do not change the write, persist a buffer, or grant access here.
 		const inputs = new Map<string, UserInput>();
-		const inputKey = (agent?: string, session?: string, id?: string) =>
-			JSON.stringify([agent, session, id]);
 		api.on('before_message_write', (event, ctx) => {
 			const input = privateInput(event.message);
 			const agent = ctx.agentId ?? event.agentId;
 			const session = ctx.sessionKey ?? event.sessionKey;
 			if (!input || input.text.length > 2000 || !agent || !session) return;
-			inputs.set(inputKey(agent, session, input.id), input);
+			inputs.set(scopeKey(agent, session, input.id), input);
 			if (inputs.size > 500) inputs.delete(inputs.keys().next().value!);
 		});
+
+		// Keep only normalized receipts, never a tool result or a live hook grant.
+		// A receipt can arrive before the matching user message is visible. Drain
+		// once when admitted, or at end for the session clerk alone if unverified.
+		const reconcile = (state: RunState) => {
+			const source = state.source;
+			if (!source && !state.done) return;
+			for (const { outcome, callId, sessionId, requester } of state.pending.splice(0)) {
+				if (sessionId && sessionId !== state.sessionId) continue;
+				if (source && !sameDeliveryRequester(source, requester)) continue;
+				if (callId) {
+					// A later failure must not be hidden by a preliminary status.
+					const key = JSON.stringify([callId, outcome.delivery]);
+					if (state.receiptIds.has(key)) continue;
+					state.receiptIds.add(key);
+				}
+				state.outcomes.push(outcome);
+				if (!source) continue;
+				const saved = maybe()?.goals.delivery(source, state.goal, outcome);
+				if (saved) {
+					state.goal = saved.id;
+					changed();
+				}
+			}
+		};
 
 		// Capture before generation: a failed run or missing assistant message cannot erase a correction.
 		const captureTurn = (
@@ -381,9 +428,10 @@ const feature = defineFeaturePlugin({
 			ctx: Hook
 		) => {
 			if (!ctx.runId || !ctx.sessionKey || !ctx.agentId || ctx.trigger !== 'user') return;
-			const state = runState(ctx.runId)!;
-			if (state.done) return;
-			const key = inputKey(
+			const state = runState(ctx.runId, ctx);
+			if (!state || state.done) return;
+			state.sessionId ??= ctx.sessionId;
+			const key = scopeKey(
 				ctx.agentId,
 				ctx.sessionKey,
 				event.currentUserMessageId ?? ctx.runId + ':user'
@@ -433,6 +481,7 @@ const feature = defineFeaturePlugin({
 				state.source = source;
 				state.goal = capture.id;
 				state.ticket = capture.ticket;
+				reconcile(state);
 			}
 			if (!capture.replayed) getClerk()?.checkAnswers(source, message);
 			const appendContext = work.goals.context(source, message, capture.id, capture.ambiguous);
@@ -442,9 +491,9 @@ const feature = defineFeaturePlugin({
 
 		// What the turn left outside the chat (spec §3.2). Raw tool calls are not kept.
 		api.on('after_tool_call', (event, ctx) => {
-			if (!ctx.agentId) return;
-			const state = runState(event.runId ?? ctx.runId);
-			if (!state) return;
+			if (event.toolCallId && ctx.toolCallId && event.toolCallId !== ctx.toolCallId) return;
+			const state = runState(event.runId ?? ctx.runId, ctx);
+			if (!state || state.done) return;
 			const e = event as typeof event & {
 				toolKind?: string;
 				toolInputKind?: string;
@@ -460,40 +509,39 @@ const feature = defineFeaturePlugin({
 				toolKind: kind,
 				result: e.result
 			});
-			if (!o || state.done) return;
-			state.outcomes.push(o);
-			const source = state.source;
-			if (
-				o.delivery &&
-				source &&
-				source.agent === 'agent:' + ctx.agentId &&
-				source.session === ctx.sessionKey
-			) {
-				const saved = maybe()?.goals.delivery(source, state.goal, o);
-				if (saved) {
-					state.goal = saved.id;
-					changed();
-				}
+			if (!o) return;
+			if (!o.delivery) {
+				state.outcomes.push(o);
+				return;
 			}
+			const requester = ctx.requester;
+			state.pending.push({
+				outcome: o,
+				callId: event.toolCallId ?? ctx.toolCallId,
+				sessionId: ctx.sessionId,
+				requester: requester && {
+					channel: requester.channel,
+					accountId: requester.accountId,
+					senderId: requester.senderId,
+					senderIsOwner: requester.senderIsOwner
+				}
+			});
+			reconcile(state);
 		});
 
 		// End of a turn: hand it to the clerk on the service's scheduler (no model calls in the hook),
 		// and arm the session's idle timer for the writer.
 		api.on('agent_end', (event, ctx) => {
 			const runId = event.runId ?? ctx?.runId;
-			const state = runState(runId);
-			if (
-				!state ||
-				state.done ||
-				!ctx?.agentId ||
-				!ctx.sessionKey ||
-				(event.runId && ctx.runId && event.runId !== ctx.runId)
-			)
-				return;
-			if (!state.source && runId) captureTurn(event, { ...ctx, runId });
+			if (!runId || !ctx?.agentId || !ctx.sessionKey) return;
+			const state = runState(runId, ctx);
+			if (!state || state.done) return;
+			state.sessionId ??= ctx.sessionId;
+			if (!state.source) captureTurn(event, { ...ctx, runId });
 			state.done = true;
+			reconcile(state);
 			inputs.delete(
-				inputKey(ctx.agentId, ctx.sessionKey, state.source?.message ?? runId + ':user')
+				scopeKey(ctx.agentId, ctx.sessionKey, state.source?.message ?? runId + ':user')
 			);
 			const messages = (event.messages ?? []) as { role?: string; content?: unknown }[];
 			const lastRequest = messages.map((m) => m.role).lastIndexOf('user');
@@ -508,7 +556,7 @@ const feature = defineFeaturePlugin({
 			const turn = {
 				agentId,
 				session,
-				run: runId ?? `${session}:${Date.now()}`,
+				run: runId,
 				request: state.request,
 				reply,
 				outcomes: state.outcomes
@@ -586,11 +634,11 @@ const feature = defineFeaturePlugin({
 		const sourceFor = (context: FeatureInvocationContext) => {
 			if (context.source !== 'tool') return;
 			const run = (context.tool as { runId?: string }).runId;
-			const matches = [...runs.entries()].filter(
-				([id, r]) =>
-					(!run || run === id) && !r.done && r.source && sameToolScope(r.source, context.tool)
+			const matches = [...runs.values()].filter(
+				(r) =>
+					(!run || run === r.runId) && !r.done && r.source && sameToolScope(r.source, context.tool)
 			);
-			return matches.length === 1 ? matches[0][1].source : undefined;
+			return matches.length === 1 ? matches[0].source : undefined;
 		};
 
 		return {

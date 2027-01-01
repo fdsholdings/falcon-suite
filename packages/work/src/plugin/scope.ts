@@ -24,6 +24,13 @@ export type Hook = {
 	hookInvocation?: { assertActive(): void };
 };
 
+// A channel identifier is not a Control UI profile even if the strings look identical.
+function ownerFor(channel: string, sender: string, accountId?: string) {
+	return channel === 'webchat'
+		? 'person:' + sender
+		: 'channel:' + JSON.stringify([channel, accountId ?? '', sender]);
+}
+
 export function admitted(ctx: Hook, messageId: string | undefined, at: string): Origin | undefined {
 	const a = ctx.memoryAudience;
 	const sender = ctx.senderId?.trim();
@@ -55,11 +62,7 @@ export function admitted(ctx: Hook, messageId: string | undefined, at: string): 
 	ctx.assertMemoryAudienceCurrent?.();
 	const channel = ctx.channel || ctx.messageProvider;
 	if (!channel) return;
-	// A channel identifier is not a Control UI profile even if the strings look identical.
-	const owner =
-		channel === 'webchat'
-			? 'person:' + sender
-			: 'channel:' + JSON.stringify([channel, ctx.accountId ?? '', sender]);
+	const owner = ownerFor(channel, sender, ctx.accountId);
 	const audience =
 		a.kind === 'owner-private' ? a.kind : JSON.stringify([a.sessionKey, a.sessionId]);
 	return {
@@ -72,6 +75,27 @@ export function admitted(ctx: Hook, messageId: string | undefined, at: string): 
 		at,
 		verified: ctx.inputProvenance?.kind === 'external_user'
 	};
+}
+
+export type DeliveryRequester = {
+	channel?: string;
+	accountId?: string;
+	senderId?: string;
+	senderIsOwner?: boolean;
+};
+
+// The embedded tool hook has run/session coordinates but may omit requester.
+// Additional requester evidence can disqualify a receipt, never admit a turn.
+export function sameDeliveryRequester(source: Origin, requester?: DeliveryRequester) {
+	if (!requester) return true;
+	const { channel, senderId, accountId, senderIsOwner } = requester;
+	if (source.audience === 'owner-private' && senderIsOwner === false) return false;
+	if (source.owner.startsWith('person:'))
+		return (
+			(!channel || channel === 'webchat') && (!senderId || source.owner === 'person:' + senderId)
+		);
+	if (!channel && !senderId && !accountId) return true;
+	return !!channel && !!senderId && source.owner === ownerFor(channel, senderId, accountId);
 }
 
 export function sameToolScope(

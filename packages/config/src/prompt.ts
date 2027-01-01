@@ -54,23 +54,16 @@ export type MemoryClass = 'private' | 'shared' | 'background' | 'unknown';
 export function memoryClass(ctx: HookContext): MemoryClass {
 	const key = (ctx.sessionKey ?? '').toLowerCase();
 	const chatType = ctx.chatType?.toLowerCase();
-	if (chatType) return chatType === 'direct' ? 'private' : 'shared';
-	// A shared destination wins over a trigger: a cron turn into a group is
-	// still a group turn.
+	// Explicit shared destinations use the shared switch, even on scheduled turns.
+	if (chatType && chatType !== 'direct') return 'shared';
 	if (/:(group|channel|room|guild)(:|[-_])/.test(key) || /@g\.us/.test(key)) return 'shared';
+	// A conversation grant can be a group routed to :main, a non-owner DM
+	// or an inherited audience. A background trigger never widens that grant.
+	if (ctx.memoryAudience?.kind === 'conversation') return 'unknown';
+	if (chatType === 'direct') return 'private';
 	if (/:(subagent|subagents|cron|heartbeat|acp|isolated):/.test(key)) return 'background';
 	if (ctx.jobId || (ctx.trigger && ctx.trigger !== 'user')) return 'background';
-	if (key.endsWith(':main')) {
-		// A main key can be a group routed with groupScope=main.
-		if (ctx.memoryAudience?.kind === 'conversation') return 'unknown';
-		return 'private';
-	}
-	if (key.includes(':direct:') || key.includes(':dm:')) return 'private';
-	const kind = ctx.memoryAudience?.kind;
-	if (kind === 'owner-private') return 'private';
-	if (kind === 'conversation') return 'unknown';
-	if (!key) return 'unknown';
-	return 'private';
+	return key || ctx.memoryAudience?.kind === 'owner-private' ? 'private' : 'unknown';
 }
 
 function memoryEligible(ctx: HookContext, memory: MemorySettings): boolean {
