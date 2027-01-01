@@ -32,7 +32,7 @@ function controls(c: Ctx, g?: Item) {
 			const title = Array.from(titles).find((node) =>
 				g
 					? node.dataset.goalId === g.id
-					: node.dataset.goalAgent === i.agent && node.textContent === i.outcome?.trim()
+					: node.dataset.goalAgent === i.agent && node.dataset.goalOutcome === i.outcome?.trim()
 			);
 			title?.closest('article')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
 			title?.focus();
@@ -152,10 +152,40 @@ function controls(c: Ctx, g?: Item) {
 	);
 }
 
+// The recorded request can fill all three fields. Only shorten the presentation:
+// keep the original for editing, confirmation and matching a newly created goal.
+function cardSummary(g: Item) {
+	const wording = (s: string) =>
+		s.replace(/^(?:please )?track (?:a |this )?(?:goal|outcome):\s*/i, '') || s;
+	const sentence = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+	const outcome = wording(g.outcome);
+	// Creation may store multiple lines together; revisions store one per entry.
+	const rules = g.restrictions
+		.flatMap((rule) => rule.split('\n'))
+		.map((line) => wording(line.trim()))
+		.filter(Boolean);
+	// Keep “only” in the heading. Move the rest out of it only when the full
+	// request is also present in the restrictions below.
+	const heading = rules.includes(outcome) ? outcome.split(/(?<=\bonly)[.;]\s+/i, 1)[0] : outcome;
+	const title = sentence(heading.replace(/\.$/, '') || heading);
+	const restrictions = new Set<string>();
+	for (const rule of rules) {
+		const line = sentence(rule);
+		if (line === title || line === title + '.') continue;
+		const tail = line.slice(title.length);
+		// Only remove a complete, repeated opening clause, never a partial match.
+		restrictions.add(
+			line.startsWith(title) && /^[.;]\s+\S/.test(tail) ? sentence(tail.slice(1).trim()) : line
+		);
+	}
+	return { title, restrictions: [...restrictions], sameSuccess: wording(g.success) === outcome };
+}
+
 function card(c: Ctx, g: Item) {
 	const suggested = g.stage === 'suggested';
 	const active = g.stage === 'active';
 	const source = g.source;
+	const { title, restrictions, sameSuccess } = cardSummary(g);
 	return h(
 		'article',
 		{ class: 'fw-card fw-goal' },
@@ -176,14 +206,22 @@ function card(c: Ctx, g: Item) {
 				class: 'fw-card-title',
 				tabIndex: active ? -1 : undefined,
 				'data-goal-id': active ? g.id : undefined,
+				'data-goal-outcome': active ? g.outcome : undefined,
 				'data-goal-agent': active && g.audience === 'owner-private' ? g.agent : undefined
 			},
-			g.outcome
+			title
 		),
 		g.reason ? h('p', null, h('strong', null, 'Why: '), g.reason) : null,
-		!suggested || g.reason ? h('p', null, h('strong', null, 'Success: '), g.success) : null,
-		g.restrictions.length
-			? h('p', null, h('strong', null, 'Restrictions: '), g.restrictions.join(' · '))
+		(!suggested || g.reason) && !sameSuccess
+			? h('p', null, h('strong', null, 'Success: '), g.success)
+			: null,
+		restrictions.length
+			? h(
+					'div',
+					null,
+					h('strong', null, 'Restrictions'),
+					restrictions.map((rule) => h('p', null, rule))
+				)
 			: null,
 		g.decision
 			? h('p', { class: 'fw-waiting' }, h('strong', null, 'Decision: '), g.decision)
@@ -228,6 +266,20 @@ function card(c: Ctx, g: Item) {
 						g.evidence.map((x) => h('li', null, x))
 					)
 				: empty('No evidence yet.'),
+			h(
+				'details',
+				null,
+				h('summary', null, 'Original wording'),
+				h('p', null, h('strong', null, 'Outcome: '), g.outcome),
+				h('p', null, h('strong', null, 'Success: '), g.success),
+				g.restrictions.length
+					? h(
+							'ul',
+							null,
+							g.restrictions.map((rule) => h('li', null, rule))
+						)
+					: null
+			),
 			h(
 				'ol',
 				null,
