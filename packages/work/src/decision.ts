@@ -9,18 +9,21 @@ export const questions = {
 	bounded:
 		'Could this request be fully satisfied with one answer, one edit, one lookup or one action? A follow-up in existing work also counts as bounded if it creates no new responsibility.',
 	concrete:
-		'Could a colleague point to a specific cost of leaving that gap unaddressed, such as missing a due date, repeating a failure or making a wrong decision? Hypothetical generic risks are false.',
+		'Taking the first concrete unmet need evident in the latest request, could a colleague point to a specific cost of leaving it unaddressed, such as missing a due date, repeating a failure or making a wrong decision? Hypothetical generic risks are false.',
 	goal: 'Is the user explicitly assigning a standing responsibility, committing to a longer-term outcome or directing multi-stage work that requires follow-up across turns?',
 	friction:
-		'Does the latest turn expose a previously unaddressed, concrete gap between what the user wants and what is happening?',
+		'Does the first concrete unmet need in the latest request reveal a previously unaddressed gap between what the user wants and what is happening?',
 	option:
-		'Is a specific useful intervention outside the literal request newly justified by this turn? True requires evidence for a particular unmet need. Ordinary improvements one could always suggest are false.',
-	covered: 'Has the same intervention already been suggested, requested or addressed?',
+		'Does the first concrete unmet need in the latest request newly justify a specific useful intervention outside the literal request? True requires evidence for a particular unmet need. Ordinary improvements one could always suggest are false.',
+	covered:
+		'Has an intervention for the first concrete unmet need in the latest request already been suggested, requested or addressed?',
 	stop: 'Has the user rejected or canceled the work under consideration?',
-	caveat: 'Does the supplied evidence state a specific limitation affecting the delivered result?',
+	caveat:
+		'Does the first explicit limitation in the single tool result affect the delivered result? False without one.',
 	consequential:
-		'Would overlooking the limitation materially change how the user can rely on this result?',
-	disclosed: 'Does the final reply already communicate the limitation?',
+		'Would overlooking the first explicit limitation in the single tool result materially change how the user can rely on the delivery? False without one.',
+	disclosed:
+		'Does the final reply already communicate the first explicit limitation in the single tool result, even in other words?',
 	question:
 		'Does the agent need a concrete decision from the user to proceed? An optional invitation for more help is false.',
 	related: 'Does the latest request refer to the existing outcome shown here?',
@@ -44,22 +47,31 @@ export type Frame = {
 };
 export function batch(f: Frame): DecisionBatch {
 	const { request, previous, reply, evidence, outcome, due } = f;
-	const state = { request, previous, reply, evidence, ...(outcome ? { outcome } : {}), due: !!due };
+	const state = {
+		request,
+		previous,
+		reply,
+		evidence: evidence.slice(-1),
+		...(outcome ? { outcome } : {}),
+		due: !!due
+	};
 	const selected: Key[] = due
 		? ['resolved', 'progress', 'blocked', 'deferred']
-		: [
-				'goal',
-				'bounded',
-				'concrete',
-				'friction',
-				'option',
-				'covered',
-				'stop',
-				'question',
-				'deferred',
-				...(outcome ? (['related', 'resolved'] as const) : []),
-				...(evidence.length ? (['caveat', 'consequential', 'disclosed'] as const) : [])
-			];
+		: outcome
+			? ['related', 'resolved', 'stop', 'deferred']
+			: [
+					'goal',
+					'bounded',
+					'concrete',
+					'friction',
+					'option',
+					'covered',
+					'stop',
+					'question',
+					'deferred',
+
+					...(evidence.length ? (['caveat', 'consequential', 'disclosed'] as const) : [])
+				];
 	return {
 		state,
 		questions: Object.fromEntries(
@@ -114,11 +126,23 @@ export async function judge(
 	const response = await model.evaluate(input, {
 		agentId,
 		purpose: 'fredbot-work.follow-through',
-		rubricVersion: '3',
+		rubricVersion: '4',
 		timeoutMs: 12000,
 		signal
 	});
 	signal.throwIfAborted();
 	if (response.status !== 'ok') throw Error('Decision unavailable');
+	if (
+		Object.keys(input.questions).some((k) => {
+			const a = response.result.answers[k];
+			return (
+				a?.type !== 'boolean' ||
+				!Number.isFinite(a.probabilityTrue) ||
+				a.probabilityTrue < 0 ||
+				a.probabilityTrue > 1
+			);
+		})
+	)
+		throw Error('Review incomplete');
 	return route(response.result.answers, f.due);
 }

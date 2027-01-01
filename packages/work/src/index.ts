@@ -30,7 +30,9 @@ function person(c: FeatureInvocationContext) {
 	if (c.source !== 'session-action') throw Error('Sign in to open Work');
 	const who = currentHuman();
 	if (!who) throw Error('Work requires a verified operator');
-	return who.id;
+	const client = c.action.client;
+	client?.assertCurrent?.();
+	return { owner: who.id, allows: (id: string) => client?.allowsAgent?.(id) !== false };
 }
 const plugin = defineFeaturePlugin({
 	contract,
@@ -115,11 +117,13 @@ const plugin = defineFeaturePlugin({
 				source.audience !== 'owner-private'
 			)
 				return;
+			// Capture provisional history before the new request suspends automatic follow-up.
+			const history = work.context(source);
 			const rev = work.begin(source);
 			if (!rev) return;
 			runs.set(run, { source, rev, request: input.text });
 			if (runs.size > 100) runs.delete(runs.keys().next().value!);
-			const appendContext = work.context(source);
+			const appendContext = history;
 			if (appendContext) return { appendContext };
 		}
 		api.on('before_prompt_build', capture);
@@ -159,10 +163,14 @@ const plugin = defineFeaturePlugin({
 					.find((m) => m.role === 'assistant')?.content
 			);
 			const evidence = tail
-				.filter((m) => m.role === 'toolResult' || m.role === 'tool')
+				.filter(
+					(m) =>
+						(m.role === 'toolResult' || m.role === 'tool') &&
+						!/vault|password|credential|secret|token/i.test(String(m.toolName ?? m.name ?? ''))
+				)
 				.map((m) => text(m.content).slice(0, 1400))
 				.filter(Boolean)
-				.slice(-3);
+				.slice(-1);
 			const previous = bound
 				? messages
 						.slice(0, index)
@@ -182,12 +190,12 @@ const plugin = defineFeaturePlugin({
 		});
 		return {
 			overview(_, c) {
-				const owner = person(c);
-				return { mode, items: work?.view(owner) ?? [] };
+				const { owner, allows } = person(c);
+				return { mode, items: work?.view(owner, undefined, allows) ?? [] };
 			},
 			dismiss(input, c) {
-				const owner = person(c);
-				return { ok: work?.dismiss(owner, input.id) ?? false };
+				const { owner, allows } = person(c);
+				return { ok: work?.dismiss(owner, input.id, allows) ?? false };
 			}
 		};
 	}
