@@ -202,6 +202,11 @@ test('OpenClaw expands exact plugin IDs but not globs into plugin grants across 
 		{ name: 'falcon_vault', pluginId: 'fredbot-vault' },
 		{ name: 'fredbot_vault', pluginId: 'fredbot-vault' }
 	];
+	const broad = { allow: ['read', 'fredbot_*'] };
+	assert.deepEqual(visible(broad, before), ['read']);
+	assert.ok(visible(broad, after).includes('fredbot_vault'));
+	assert.throws(() => migrateConfig({ tools: broad }), /Review new-name/);
+	assert.ok(migrateConfig({ tools: { deny: ['fredbot_*'] } }).tools.deny.includes('falcon_vault'));
 	for (const [rule, oldAccess, newAccess] of [
 		['falcon-*', [], []],
 		['falcon-vault', ['falcon_vault'], ['falcon_vault', 'fredbot_vault']],
