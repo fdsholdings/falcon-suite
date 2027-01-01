@@ -1,15 +1,26 @@
+import { getToolPluginMetadata } from 'openclaw/plugin-sdk/tool-plugin';
 import {
 	defineFeaturePlugin,
 	type FeatureInvocationContext
 } from 'openclaw/plugin-sdk/feature-plugin';
 import * as transcripts from 'openclaw/plugin-sdk/session-transcript-runtime';
-import { contract as base } from './contract.js';
+import { contract as base, legacyTools } from './contract.js';
 import { PLUGIN_ID } from './identity.js';
 import type { Work, TurnOutcome } from './store/work.js';
-import { currentWork, dataDir, startWork } from './plugin/runtime.js';
+import { currentWork, dataDir, startWork, upgraded } from './plugin/runtime.js';
 import { appendFileSync, existsSync, mkdirSync, renameSync, statSync } from 'node:fs';
 import path from 'node:path';
 import type { Actor, Envelope } from './store/types.js';
+import type { Origin, GoalChange, Ticket } from './store/goals.js';
+import {
+	admitted,
+	historical,
+	sameToolScope,
+	currentInput,
+	privateInput,
+	type UserInput,
+	type Hook
+} from './plugin/scope.js';
 import { outcome } from './plugin/outcomes.js';
 import { currentHuman } from './plugin/identity.js';
 import { Clerk, type Msg } from './clerk/clerk.js';
@@ -20,28 +31,17 @@ const IDLE_MS = 10 * 60 * 1000;
 type RunState = {
 	outcomes: TurnOutcome[];
 	request: string | null;
-	prompt: string | null;
+	source?: Origin;
+	goal?: string;
+	ticket?: Ticket;
 	done: boolean;
 };
-
-/** Did a person start this turn? Heartbeats, jobs and other sessions are not the person. */
-function fromPerson(
-	ctx: { trigger?: string; inputProvenance?: { kind?: string } },
-	message: string | undefined
-): boolean {
-	if (ctx.trigger && ctx.trigger !== 'user') return false;
-	if (ctx.inputProvenance?.kind && ctx.inputProvenance.kind !== 'external_user') return false;
-	if (!message?.trim()) return false;
-	return !/^\s*\[(OpenClaw heartbeat|Subagent Context|Inter-session message|cron:|OpenClaw cron)/i.test(
-		message
-	);
-}
 
 /** Who is calling: the agent behind a tool call, or the signed-in person behind the Control UI. */
 function actorFor(context: FeatureInvocationContext): Actor {
 	if (context.source === 'tool') {
 		const agentId = context.tool.agentId;
-		if (!agentId) throw new Error('Falcon Work needs the calling agent');
+		if (!agentId) throw new Error('Fredbot Work needs the calling agent');
 		return { kind: 'agent', id: `agent:${agentId}` };
 	}
 	const human = currentHuman();
@@ -51,7 +51,7 @@ function actorFor(context: FeatureInvocationContext): Actor {
 		if (scopes.some((s) => s.startsWith('operator.')))
 			return { kind: 'human', id: 'person:gateway-owner' };
 	}
-	throw new Error('Falcon Work needs a signed-in person');
+	throw new Error('Fredbot Work needs a signed-in person');
 }
 
 /** A retried tool call carries the same id, so its key makes the retry a no-op. */
@@ -117,17 +117,17 @@ const textOf = (content: unknown): string =>
 
 const feature = defineFeaturePlugin({
 	contract: base,
-	name: 'Falcon Work',
+	name: 'Fredbot Work',
 	description: 'A record of what your agents do for you, kept from your conversations.',
 	setup(api, events) {
 		const runs = new Map<string, RunState>();
 		const runtime = api.runtime as any;
-		const log = (line: string) => api.logger?.info?.(`Falcon Work ${line}`);
+		const log = (line: string) => api.logger?.info?.(`Fredbot Work ${line}`);
 		const maybe = (): Work | null => {
 			try {
 				return currentWork();
 			} catch (error) {
-				api.logger?.warn?.(`Falcon Work unavailable: ${(error as Error).message}`);
+				api.logger?.warn?.(`Fredbot Work unavailable: ${(error as Error).message}`);
 				return null;
 			}
 		};
@@ -142,7 +142,7 @@ const feature = defineFeaturePlugin({
 			if (!id) return null;
 			let s = runs.get(id);
 			if (!s) {
-				s = { outcomes: [], request: null, prompt: null, done: false };
+				s = { outcomes: [], request: null, done: false };
 				runs.set(id, s);
 				if (runs.size > 500) runs.delete(runs.keys().next().value as string);
 			}
@@ -181,13 +181,14 @@ const feature = defineFeaturePlugin({
 				work,
 				decisions: () => runtime?.decisions,
 				complete: runtime?.subagent?.complete
-					? async (agentId, system, message) =>
+					? async (agentId, system, message, signal) =>
 							(
 								await runtime.subagent.complete({
 									agentId,
 									message,
 									extraSystemPrompt: system,
-									timeoutMs: 120_000
+									timeoutMs: signal ? 45_000 : 120_000,
+									signal
 								})
 							).text
 					: undefined,
@@ -209,19 +210,20 @@ const feature = defineFeaturePlugin({
 				},
 				read: async (agentId, sessionKey, sessionId) => {
 					let id = sessionId;
+					let chatType: unknown;
 					// The transcript reader needs the session's current id; look it up when not given.
-					if (!id)
-						try {
-							for (const { sessionKey: key, entry } of runtime.agent.session.listSessionEntries({
-								agentId
-							}))
-								if (key === sessionKey) {
-									id = entry?.sessionId;
-									break;
-								}
-						} catch {
-							/* fall through */
-						}
+					try {
+						for (const { sessionKey: key, entry } of runtime.agent.session.listSessionEntries({
+							agentId
+						}))
+							if (key === sessionKey) {
+								id ??= entry?.sessionId;
+								if (id === entry?.sessionId) chatType = entry?.chatType;
+								break;
+							}
+					} catch {
+						/* fall through */
+					}
 					if (!id) throw new Error(`no session id for ${sessionKey}`);
 					const out: any = await transcripts.readVisibleSessionTranscriptMessageEntries({
 						agentId,
@@ -233,11 +235,15 @@ const feature = defineFeaturePlugin({
 						.map((e): Msg | null => {
 							const role = e?.message?.role ?? e?.role;
 							if (role !== 'user' && role !== 'assistant') return null;
+							const rawAt = e.createdAt ?? e.message?.timestamp;
+							const at =
+								typeof rawAt === 'number' ? new Date(rawAt).toISOString() : String(rawAt ?? '');
 							return {
+								source: historical(agentId, sessionKey, id!, chatType, e, at),
 								seq: Number(e.seq ?? 0),
 								role,
 								text: textOf(e?.message?.content ?? e?.content),
-								at: String(e.createdAt ?? e.message?.timestamp ?? '')
+								at
 							};
 						})
 						.filter((m): m is Msg => !!m);
@@ -282,6 +288,8 @@ const feature = defineFeaturePlugin({
 		// The service owns the clerk's background work (spec §3.1, §8).
 		let schedule: ((id: string, delayMs: number, run: () => Promise<unknown>) => void) | null =
 			null;
+		let lifecycle = new AbortController();
+		let serviceSignal = lifecycle.signal;
 		const timers = new Map<string, ReturnType<typeof setTimeout>>();
 		const later = (id: string, delayMs: number, run: () => Promise<unknown>) => {
 			if (schedule) return schedule(id, delayMs, run);
@@ -300,6 +308,10 @@ const feature = defineFeaturePlugin({
 			apiVersion: 2,
 			start(ctx: any) {
 				const work = startWork(ctx.stateDir);
+				if (lifecycle.signal.aborted) lifecycle = new AbortController();
+				serviceSignal = ctx.scheduler?.signal
+					? AbortSignal.any([lifecycle.signal, ctx.scheduler.signal])
+					: lifecycle.signal;
 				if (ctx.scheduler?.schedule)
 					schedule = (id, delayMs, run) =>
 						void ctx.scheduler.schedule({
@@ -339,27 +351,94 @@ const feature = defineFeaturePlugin({
 				});
 			},
 			stop() {
+				lifecycle.abort();
+				schedule = null;
+				inputs.clear();
+				runs.clear();
 				for (const t of timers.values()) clearTimeout(t);
 				timers.clear();
 			}
 		} as any);
 
-		// Observe the person's message: the request a turn answers, and answers to Needs you.
-		api.on('before_prompt_build', (event, ctx) => {
-			const message =
-				(event as { currentUserMessage?: string }).currentUserMessage ?? event.prompt ?? '';
-			const state = runState(ctx.runId);
-			if (state && !state.prompt && message.trim()) state.prompt = message;
-			if (!fromPerson(ctx as never, message)) return;
-			if (state) state.request = message;
-			if (ctx.agentId && ctx.sessionKey) {
-				const agentId = ctx.agentId;
-				const session = ctx.sessionKey;
-				later(`answers:${ctx.runId ?? session}`, 0, async () =>
-					getClerk()?.checkAnswers(agentId, session, message, ctx.runId ?? session)
-				);
-			}
+		// Some hosts supply the prepared message only to the synchronous write
+		// hook. Join it to the *same* admission, never to the latest chat entry.
+		// Do not change the write, persist a buffer, or grant access here.
+		const inputs = new Map<string, UserInput>();
+		const inputKey = (agent?: string, session?: string, id?: string) =>
+			JSON.stringify([agent, session, id]);
+		api.on('before_message_write', (event, ctx) => {
+			const input = privateInput(event.message);
+			const agent = ctx.agentId ?? event.agentId;
+			const session = ctx.sessionKey ?? event.sessionKey;
+			if (!input || input.text.length > 2000 || !agent || !session) return;
+			inputs.set(inputKey(agent, session, input.id), input);
+			if (inputs.size > 500) inputs.delete(inputs.keys().next().value!);
 		});
+
+		// Capture before generation: a failed run or missing assistant message cannot erase a correction.
+		const captureTurn = (
+			event: { currentUserMessage?: string; currentUserMessageId?: string; messages?: unknown[] },
+			ctx: Hook
+		) => {
+			if (!ctx.runId || !ctx.sessionKey || !ctx.agentId || ctx.trigger !== 'user') return;
+			const state = runState(ctx.runId)!;
+			if (state.done) return;
+			const key = inputKey(
+				ctx.agentId,
+				ctx.sessionKey,
+				event.currentUserMessageId ?? ctx.runId + ':user'
+			);
+			const input = currentInput(event, ctx, inputs.get(key));
+			const work = maybe();
+			if (!work) return;
+			const source = input && admitted(input.ctx, input.id, input.at ?? work.now());
+			if (!source) {
+				if (
+					ctx.trigger === 'user' &&
+					(!ctx.inputProvenance || ctx.inputProvenance.kind === 'external_user')
+				)
+					work.setMeta(
+						'goal_coverage',
+						'Partial coverage: the host could not verify every speaker and audience.'
+					);
+				return;
+			}
+			const message = input.text;
+			if (message.length > 2000) {
+				work.setMeta(
+					'goal_coverage',
+					'Some messages exceeded the capture limit. Review the source before continuing.'
+				);
+				return {
+					appendContext:
+						'Fredbot Work: input exceeded capture limits. Check the current request and restrictions directly; do not assume prior approval.'
+				};
+			}
+			if (
+				state.source &&
+				(state.source.message !== source.message ||
+					state.source.session !== source.session ||
+					state.source.owner !== source.owner ||
+					state.source.audience !== source.audience ||
+					state.source.agent !== source.agent ||
+					state.source.sessionId !== source.sessionId ||
+					state.request !== message)
+			)
+				return;
+			const capture = work.goals.capture(source, message, true);
+			if (capture.changed) changed();
+			if (!source.verified) return;
+			if (!state.source && !capture.replayed) {
+				state.request = message;
+				state.source = source;
+				state.goal = capture.id;
+				state.ticket = capture.ticket;
+			}
+			if (!capture.replayed) getClerk()?.checkAnswers(source, message);
+			const appendContext = work.goals.context(source, message, capture.id, capture.ambiguous);
+			if (appendContext) return { appendContext };
+		};
+		api.on('before_prompt_build', captureTurn);
 
 		// What the turn left outside the chat (spec §3.2). Raw tool calls are not kept.
 		api.on('after_tool_call', (event, ctx) => {
@@ -381,7 +460,21 @@ const feature = defineFeaturePlugin({
 				toolKind: kind,
 				result: e.result
 			});
-			if (o) state.outcomes.push(o);
+			if (!o || state.done) return;
+			state.outcomes.push(o);
+			const source = state.source;
+			if (
+				o.delivery &&
+				source &&
+				source.agent === 'agent:' + ctx.agentId &&
+				source.session === ctx.sessionKey
+			) {
+				const saved = maybe()?.goals.delivery(source, state.goal, o);
+				if (saved) {
+					state.goal = saved.id;
+					changed();
+				}
+			}
 		});
 
 		// End of a turn: hand it to the clerk on the service's scheduler (no model calls in the hook),
@@ -389,11 +482,24 @@ const feature = defineFeaturePlugin({
 		api.on('agent_end', (event, ctx) => {
 			const runId = event.runId ?? ctx?.runId;
 			const state = runState(runId);
-			if (!state || state.done || !ctx?.agentId || !ctx.sessionKey) return;
+			if (
+				!state ||
+				state.done ||
+				!ctx?.agentId ||
+				!ctx.sessionKey ||
+				(event.runId && ctx.runId && event.runId !== ctx.runId)
+			)
+				return;
+			if (!state.source && runId) captureTurn(event, { ...ctx, runId });
 			state.done = true;
+			inputs.delete(
+				inputKey(ctx.agentId, ctx.sessionKey, state.source?.message ?? runId + ':user')
+			);
 			const messages = (event.messages ?? []) as { role?: string; content?: unknown }[];
+			const lastRequest = messages.map((m) => m.role).lastIndexOf('user');
 			const reply =
-				[...messages]
+				messages
+					.slice(lastRequest + 1)
 					.reverse()
 					.map((m) => (m.role === 'assistant' ? textOf(m.content) : ''))
 					.find((t) => t.trim()) ?? '';
@@ -403,11 +509,52 @@ const feature = defineFeaturePlugin({
 				agentId,
 				session,
 				run: runId ?? `${session}:${Date.now()}`,
-				request: state.request ?? state.prompt,
+				request: state.request,
 				reply,
 				outcomes: state.outcomes
 			};
-			if (!event.success || !reply) return;
+			const { source, request, ticket } = state;
+			const audience = (ctx as Hook).memoryAudience;
+			if (
+				source &&
+				(source.agent !== 'agent:' + agentId ||
+					source.session !== session ||
+					(ctx.sessionId && ctx.sessionId !== source.sessionId) ||
+					(ctx.inputProvenance && ctx.inputProvenance.kind !== 'external_user') ||
+					(audience &&
+						(audience.agentId !== agentId ||
+							(source.audience === 'owner-private' && audience.kind !== source.audience))) ||
+					(ctx.senderId &&
+						source.owner.startsWith('person:') &&
+						source.owner !== 'person:' + ctx.senderId))
+			)
+				return;
+			if (source && request && ticket && process.env.FREDBOT_WORK_DISCOVERY !== 'off') {
+				const signal = serviceSignal;
+				// Hook capabilities expire with the run. Recheck the original session
+				// incarnation at asynchronous boundaries rather than retaining a grant.
+				const stillCurrent = () => {
+					const sessions = runtime?.agent?.session;
+					if (!sessions?.listSessionEntries) return true;
+					if (!source.sessionId) return false;
+					return sessions
+						.listSessionEntries({ agentId, sessionKeys: [session], readOnly: true })
+						.some(
+							({ sessionKey, entry }: any) =>
+								sessionKey === session &&
+								entry?.sessionId === source.sessionId &&
+								entry.chatType === 'direct' &&
+								!entry.incognito
+						);
+				};
+				later('discovery:' + turn.run, 0, async () =>
+					getClerk()?.discoverTurn(agentId, session, source, request, ticket, signal, stillCurrent)
+				);
+			}
+			if (!event.success || !reply) {
+				if (state.outcomes.length) getClerk()?.noteOutcomes(session, state.outcomes);
+				return;
+			}
 			later(`turn:${turn.run}`, 0, async () => getClerk()?.judgeTurn(turn));
 			later(`idle:${session}`, IDLE_MS, async () => getClerk()?.writerPass(agentId, session));
 		});
@@ -436,15 +583,47 @@ const feature = defineFeaturePlugin({
 			return outcome;
 		};
 		const ready = (): Work => currentWork();
+		const sourceFor = (context: FeatureInvocationContext) => {
+			if (context.source !== 'tool') return;
+			const run = (context.tool as { runId?: string }).runId;
+			const matches = [...runs.entries()].filter(
+				([id, r]) =>
+					(!run || run === id) && !r.done && r.source && sameToolScope(r.source, context.tool)
+			);
+			return matches.length === 1 ? matches[0][1].source : undefined;
+		};
 
 		return {
+			goal(input, context) {
+				const actor = actorFor(context);
+				const i = input as GoalChange;
+				if (i.action === 'create' && !agents().some((id) => 'agent:' + id === i.agent))
+					return invalid('Choose a configured agent.');
+				const r = ready().goals.change(actor, i, sourceFor(context));
+				if (r.outcome === 'committed') changed();
+				return r;
+			},
 			read(input, context) {
-				actorFor(context); // a signed-in person or a calling agent
+				const actor = actorFor(context);
 				const w = ready();
 				const i = input as any;
 				switch (i.view) {
-					case 'home':
-						return w.views.home(w.owner, i.since ?? null);
+					case 'goals':
+					case 'home': {
+						const scope = actor.kind === 'human' ? actor.id : sourceFor(context);
+						const board = scope ? w.goals.list(scope) : { goals: [], suggestions: [], past: [] };
+						const coverage =
+							w.meta('goal_coverage') ??
+							(scope ? null : 'Scope unavailable. No private outcomes shown.');
+						if (i.view === 'goals') return { ...board, coverage };
+						return {
+							...w.views.home(actor.kind === 'human' ? actor.id : w.owner, i.since ?? null),
+							...board,
+							coverage,
+							agents: agents(),
+							owner: actor.id
+						};
+					}
 					case 'project':
 					case 'task':
 					case 'job':
@@ -456,7 +635,9 @@ const feature = defineFeaturePlugin({
 					case 'get':
 						return i.id ? (w.views.get(i.id) ?? { error: 'not_found' }) : { error: 'id_required' };
 					case 'needs_you':
-						return w.views.needsYou();
+						return w.views.needsYou(
+							actor.kind === 'human' ? actor.id : (sourceFor(context)?.owner ?? w.owner)
+						);
 					case 'help':
 						return i.command
 							? (w.help(i.command) ?? { error: 'unknown_command' })
@@ -615,7 +796,10 @@ const feature = defineFeaturePlugin({
 				if ('error' in targets) return invalid(targets.error);
 				for (const id of holds)
 					if (w.kindOf(id) !== 'task') return invalid(`holds: ${id} is not a Task`);
-				const to: string[] = i.to?.length ? i.to : [w.owner];
+				const caller = sourceFor(context);
+				const to: string[] = i.to?.length
+					? i.to
+					: [caller?.owner.startsWith('person:') ? caller.owner : w.owner];
 				const about = targets.list.length ? { targets: targets.list } : {};
 				const session = context.source === 'tool' ? context.tool.sessionKey : undefined;
 				const asks =
@@ -709,4 +893,40 @@ const feature = defineFeaturePlugin({
 	}
 });
 
+// Older supported SDKs lack isToolAvailable. Alias the SDK's validated factory rather
+// than duplicating a feature (and its services, hooks or session actions).
+const metadata = getToolPluginMetadata(feature)!;
+metadata.configSchema = {
+	type: 'object',
+	additionalProperties: false,
+	properties: {
+		legacyTools: {
+			type: 'boolean',
+			description:
+				'Enable previous tool names during the compatibility release. Defaults to existing legacy stores only.'
+		}
+	}
+};
+Object.defineProperty(feature, 'configSchema', { value: { jsonSchema: metadata.configSchema } });
+for (const tool of [...metadata.tools]) {
+	const name = legacyTools[tool.name];
+	if (name) metadata.tools.push({ ...tool, name });
+}
+const register = feature.register;
+feature.register = (api) => {
+	const registerTool: typeof api.registerTool = (factory, options) => {
+		api.registerTool(factory, options);
+		const name = options?.name && legacyTools[options.name];
+		if (!name || typeof factory !== 'function') return;
+		api.registerTool(
+			(ctx) => {
+				if (!(api.pluginConfig?.legacyTools ?? upgraded())) return null;
+				const tool = factory(ctx);
+				return tool && !Array.isArray(tool) ? { ...tool, name } : null;
+			},
+			{ ...options, name }
+		);
+	};
+	return register(Object.create(api, { registerTool: { value: registerTool } }));
+};
 export default feature;

@@ -4,7 +4,7 @@
  * Each question asks for one judgment a person could make at a glance; code combines the answers
  * (see decide.ts). Follows the TypeSafe integration guidance (typesafe-ai/skills).
  */
-export const RUBRIC_VERSION = 'falcon-work-clerk-2026-11-04c';
+export const RUBRIC_VERSION = 'fredbot-work-clerk-2026-11-04c';
 
 /** At or above: yes. At or below NO: no. Between: unsettled (spec §3.3). */
 export const YES = 0.7;
@@ -97,7 +97,7 @@ export const about = (c: string) =>
 export const done = (c: string) =>
 	noul(
 		`Does this exchange show that \`candidates.${c}.done_when\` is met?`,
-		'the reply reports, with outcomes or specifics, that everything the done-when asks for has happened',
+		'the observed outcomes independently demonstrate every part of the done-when; a summary, attempted send or tool invocation alone is not evidence',
 		'part of the done-when is still pending, failing, only planned or only promised'
 	);
 

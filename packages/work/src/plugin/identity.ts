@@ -27,5 +27,10 @@ export function humanFromClient(client: Client | undefined): Actor | null {
 	return { kind: 'human', id: `person:${named ?? role?.profileId ?? 'gateway-owner'}` };
 }
 
-export const currentHuman = (): Actor | null =>
-	humanFromClient(getPluginRuntimeGatewayRequestScope()?.client as Client | undefined);
+export function currentHuman(): Actor | null {
+	const client = getPluginRuntimeGatewayRequestScope()?.client as Client | undefined;
+	const person = humanFromClient(client);
+	// A mismatched or synthetic client must not fall through to the paired operator fallback.
+	if (client && !person) throw new Error('Fredbot Work needs a signed-in person');
+	return person;
+}

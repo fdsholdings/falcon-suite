@@ -1,75 +1,83 @@
-# Falcon Work
+# Fredbot Work
 
-**What your agents are doing for you, kept from your conversations** — for
-[OpenClaw](https://openclaw.ai).
+Track an outcome across conversations without starting a run. Open **Fredbot Work → Goals**,
+choose **New goal**, or tell your agent “Track a goal: prepare a preview for review only.”
+Set the success condition, restrictions, decision needed and next safe step. Link an existing
+project if it helps. Expand **Evidence and history** to see what changed and where it came from.
 
-Open Falcon Work and catch up in thirty seconds: what needs you, what is in motion, and what
-happened since you last looked. Nobody fills it in. A background clerk reads your agents'
-conversations after they happen and keeps the record itself.
+- **Suggestions** are requests or ideas, not approvals. **Track** adopts one, **Later** hides it
+  for a day without extending its expiry, and **Dismiss** removes it. Nothing is sent or scheduled.
+- **Revise** changes the record. **Finish** requires evidence for the current success condition
+  and no pending decision. Failed or unconfirmed delivery also needs an independent receipt.
+  **Cancel goal** ends tracking; it does not stop a running agent.
+- **This conversation** is OpenClaw’s session goal. Only OpenClaw starts, resumes or stops it.
+- **Needs you**, the activity board, project, job and task details, search and recent history remain
+  available. In the original private conversation, use `Answer <id>: <answer>` for an open
+  question or `Decide <id>: <option-id>` for a pending choice. A bare “yes” does not decide one.
 
-## What you see
+## How continuity works
 
-- **Needs you** — the questions and choices your agents are waiting on, each with a link back to
-  the conversation where it came up. Answer there; Work notices.
-- **Everything in motion** — a board of Moving, Waiting and Done this week. Each **Job** (an ongoing
-  duty, like watching a support inbox) and each **Project** (an outcome with Milestones) is one card;
-  standalone **Tasks** get their own. Every card says where it stands in one sentence.
-- **What happened since your last visit** — one line per thing that moved.
-- A page for every Job, Project and Task: its status, Milestones or plan, history with evidence
-  (commits, files, pull requests), and the conversations it happened in.
+Work uses the current user message, never the assembled prompt or an assistant reply. The
+Gateway must identify the speaker, agent and audience. On hosts that omit the current text
+or profile on the prompt hook, Work can join an owner-marked webchat message to that exact
+run by its message ID. It does not guess from the last message or the session creator.
+If the host cannot provide that evidence, use **New goal**. An unverified tracking request
+can at most be shown for review; it never changes existing work.
 
-## How it keeps itself up to date
+An explicit \`Track a goal: …\` request, a cancellation and recognizable restrictions are
+handled locally. This includes an unanswered correction. A standalone deferral can precede
+the next goal in the same conversation. These local rules and subject matching are English
+heuristics. A matching private goal adds one short context note before generation; another
+eligible chat with the same agent can resume it. Shared context stays in its conversation.
+If several outcomes fit, clarify which one. Review the restrictions before acting.
 
-After each turn, Work asks your Office's **decision model** (OpenClaw's `decisionModel` role, for
-example TypeSafe Jev) small yes/no questions — is this about an open item, is it finished, does the
-agent need you — and acts on the answers in code. What those answers cannot settle, a short call to
-the agent's own model writes, once the conversation goes quiet. Work then checks that writing with
-the decision model before saving it. Nothing is ever sent, and no conversation is changed.
+### Automatic discovery and cost
 
-On first start, Work reads the last 14 days of conversations and fills itself in; the page shows
-its progress. Your agents can still change the record when you ask them to, and what you or they
-write always wins over what Work wrote.
+After a verified private turn, even a failed one, Work can check the **one current message**
+for a continuing commitment, a useful suggestion or a correction. It sends at most 2,000
+characters of user text, not the conversation history. A correction can only narrow one
+matching record. A new card needs an exact source quote and a separate grounding and safety
+check. Open **Evidence and history** to review the source. Neither a card nor a tracking
+decision authorizes action.
 
-## Install
+This uses the Gateway’s existing models, which may charge for inference. Each eligible
+message costs at most one classification request plus, for a candidate card, one tool-free
+completion on the agent’s model and one decision request to check it. Work sets a 45-second
+overall deadline and does not retry discovery. Set \`FREDBOT_WORK_DISCOVERY=off\` in the
+Gateway environment before startup to disable these extra calls. Explicit tracking,
+local restrictions, the UI and the separate activity clerk still work.
 
-```sh
-openclaw plugins install clawhub:@fdsouvenir/falcon-work
-```
+Uncertain judgments stay quiet. Oversized inputs, missing attribution or unavailable checks
+can leave coverage incomplete. Older results can be discarded when newer messages arrive.
+Automatic discovery is not a complete record or a measured guarantee of model accuracy.
+Suggestions expire relative to the original message: recognized UTC dates, intervals in
+minutes, hours or days, today or tomorrow, otherwise seven days. No reminder is created.
 
-Early builds for testing are on the preview channel of the same listing:
-`openclaw plugins install clawhub:@fdsouvenir/falcon-work@preview`.
+The activity clerk separately asks your configured decision model and the agent's model to
+interpret bounded conversation excerpts. Initial activity catch-up covers sessions active in
+the last 14 days. Incomplete history is not proof that nothing happened.
 
-Then allow two settings:
+## Install and upgrade
 
-- **Reading completed turns** needs conversation access, which OpenClaw requires you to grant to
-  plugins you install yourself:
-  `openclaw config set plugins.entries.falcon-work.hooks.allowConversationAccess true`
-- **The Work page** is native Control UI: turn on **Settings → Labs → Custom plugin UI**
-  (`gateway.controlUi.experimental.customPlugins: true`).
+Package identity: `@fdsouvenir/fredbot-work`; plugin ID: `fredbot-work`. Publication is a
+separate release step. The package targets OpenClaw 2026.10.4 or later; verify audience support
+on your target host. Enable **Settings → Labs → Custom plugin UI** for the native page.
+Conversation hooks need `plugins.entries.fredbot-work.hooks.allowConversationAccess: true`.
+Prompt enrichment also requires that `allowPromptInjection` is not disabled. Review these
+permissions first; the plugin does not grant them.
 
-Recommended: **a decision model** (`agents.defaults.decisionModel`, e.g. `typesafe/jev-1.13.0`).
-Without one, Work still fills itself in, using only the agent's model, more slowly and at higher
-cost.
+Stop the previous registration before switching plugins. Back up the full state directory and
+configuration while stopped. Keep one installation. A fresh install uses `fredbot-work/`;
+an existing `falcon-work/` is reused in place. Both directories together, incompatible schemas
+(including 1 and 2), and linked data directories are refused. Schema 100 upgrades transactionally
+to 101. Do not start the previous binary against schema 101. For rollback, stop Work and restore
+the pre-upgrade snapshot, configuration and previous plugin together. Reconcile any newer work
+before restoring. Legacy tool names share the same handlers on upgrade; set `legacyTools: false`
+in the plugin configuration only after migrating callers.
 
-Requires OpenClaw 2026.10.4 or later.
+The private SQLite database contains project and activity records, goals, source IDs, relevant
+user wording, evidence and event history. Work does not archive entire transcripts or raw tool
+calls. The local decision log rotates at 5 MB and retains one previous file.
 
-**Upgrading from 1.x:** 2.0 starts with a clean record. Your old database is kept untouched as
-`falcon-work/work.db.before-2`, and Work catches up from your conversations instead.
-
-## What Work keeps on your Gateway
-
-Everything stays in the Gateway's state directory, in `falcon-work/`, readable only by the Gateway:
-
-- `work.db` — your Jobs, Projects, Tasks, Questions, Decisions, Findings and their history, in a
-  private SQLite database. Raw tool calls and transcripts are not copied; Work links to the
-  conversation.
-- `decisions.jsonl` — each judgment Work asked for and what it did, so the judgments can be
-  reviewed. It rotates at 5 MB and keeps one older file.
-
-Model calls send bounded excerpts of a conversation to your configured decision model and to the
-agent's own model provider.
-
-## Source
-
-[github.com/fdsholdings/fredbot-suite](https://github.com/fdsholdings/fredbot-suite) — licensed
-CC BY-NC 4.0.
+[Source](https://github.com/fdsholdings/falcon-suite/tree/main/packages/work) ·
+[Review scope](https://github.com/fdsholdings/falcon-suite/issues/81) · CC BY-NC 4.0.

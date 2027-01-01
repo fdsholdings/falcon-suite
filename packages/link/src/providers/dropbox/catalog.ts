@@ -282,8 +282,8 @@ export const DROPBOX_CATALOG: Catalog = {
 		}
 	},
 	technical: [
-		'account_info.read is always included so Link can confirm which Dropbox account signed in.',
-		'Scopes starting with team: are requested in a second sign-in that a team admin approves. It always includes team_info.read so Link can confirm the team, and team_data.member, which Dropbox requires for every team sign-in. Dropbox allows files.permanent_delete only in that team sign-in.'
+		'account_info.read is always included so Fredbot Tools can confirm which Dropbox account signed in.',
+		'Scopes starting with team: are requested in a second sign-in that a team admin approves. It always includes team_info.read so Fredbot Tools can confirm the team, and team_data.member, which Dropbox requires for every team sign-in. Dropbox allows files.permanent_delete only in that team sign-in.'
 	]
 };
 // The two Dropbox sign-ins for a selection: the person's own, and the team admin's (if any).

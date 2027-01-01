@@ -15,7 +15,7 @@ import path from 'node:path';
 
 /**
  * One writer at a time (spec §3): every operation in the Gateway and every resolver run holds
- * `<state>/falcon-vault/vault.lock`.
+ * `<state>/fredbot-vault/vault.lock`.
  *
  * Node has no flock, and the resolver is a separate process, so the lock is the file's existence:
  * it is created with O_EXCL and removed on release. It records who holds it, so a holder that died
@@ -121,7 +121,7 @@ export function withLock<T>(file: string, fn: () => Promise<T>, timeoutMs = 15_0
 		let me = tryAcquire(file);
 		for (let wait = 10; !me; wait = Math.min(wait * 2, 100)) {
 			if (Date.now() > deadline)
-				throw new Error('Falcon Vault is busy: another operation holds its lock');
+				throw new Error('Fredbot Vault is busy: another operation holds its lock');
 			await sleep(wait);
 			me = tryAcquire(file);
 		}

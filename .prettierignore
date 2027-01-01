@@ -9,3 +9,6 @@ packages/*/package.json
 .stage/
 .openclaw-build/
 workers/*/worker-configuration.d.ts
+
+# Gateway temporary test workspaces
+/.openclaw/tmp/

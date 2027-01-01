@@ -7,7 +7,9 @@ const pkg = JSON.parse(read('package.json'));
 const manifest = JSON.parse(read('openclaw.plugin.json'));
 
 test('package and manifest agree on identity and version', () => {
-	assert.equal(manifest.id, 'falcon-work');
+	assert.equal(manifest.id, 'fredbot-work');
+	assert.deepEqual(manifest.legacyPluginIds, ['falcon-work']);
+	assert.equal(pkg.name, '@fdsouvenir/fredbot-work');
 	assert.equal(manifest.version, pkg.version);
 });
 

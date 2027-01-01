@@ -14,7 +14,7 @@ import type { TurnOutcome } from '../store/work.js';
 const clip = (s: string, n = 160) => (s.length > n ? s.slice(0, n - 1) + '…' : s);
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
 
-const RECORDING_TOOLS = /^falcon_work(_plan|_task|_job|_ask|_finding)?$/;
+const RECORDING_TOOLS = /^(?:fredbot|falcon)_work(_plan|_task|_job|_ask|_finding|_goal)?$/;
 const FILE_TOOLS = new Set([
 	'write',
 	'edit',
@@ -148,15 +148,50 @@ export function outcome(
 	params: Record<string, unknown>,
 	opts: { error?: string; toolKind?: string; result?: unknown } = {}
 ): TurnOutcome | null {
-	if (opts.error) return null; // a failed call is taken to have changed nothing
-	const name = toolName.toLowerCase();
+	const name = toolName.toLowerCase().replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '');
+	if (MESSAGE_TOOLS.has(name)) {
+		if (
+			name === 'message' &&
+			params.action &&
+			!/^(send|reply|broadcast|sendAttachment|thread-reply)$/.test(str(params.action))
+		)
+			return null;
+		const to = str(params.target) || str(params.conversationRef) || str(params.channel);
+		// A returned tool envelope or a queued send is not proof of delivery.
+		const r = opts.result as Record<string, unknown> | undefined;
+		const details = r?.details as Record<string, unknown> | undefined;
+		const facts = [r, details, r?.result, details?.result].filter(
+			(v): v is Record<string, unknown> => !!v && typeof v === 'object'
+		);
+		const failed =
+			opts.error !== undefined ||
+			facts.some(
+				(v) =>
+					v.error ||
+					v.isError ||
+					v.ok === false ||
+					v.success === false ||
+					v.delivered === false ||
+					/^(failed|error|undelivered|rejected)$/i.test(str(v.status))
+			);
+		const receipt = facts.find((v) => v.delivered === true || v.status === 'delivered');
+		const ref = receipt && (str(receipt.receiptId) || str(receipt.messageId));
+		const delivery = failed ? 'failed' : ref ? 'confirmed' : 'unknown';
+		return {
+			kind: 'message',
+			delivery,
+			label: clip('Delivery ' + delivery + (to ? ' to ' + to : '')),
+			...(delivery === 'confirmed' && ref ? { ref: clip(ref) } : {})
+		};
+	}
+	if (opts.error) return null;
 	if (
 		opts.toolKind === 'code_mode_exec' ||
 		((typeof params.script === 'string' || typeof params.code === 'string') &&
 			params.command === undefined)
 	)
 		return null;
-	if (RECORDING_TOOLS.test(name) || name === 'falcon_work_read') return null;
+	if (RECORDING_TOOLS.test(name) || /^(?:fredbot|falcon)_work_read$/.test(name)) return null;
 
 	if (SHELL_TOOLS.has(name)) {
 		const command = str(params.command) || str(params.cmd) || str(params.script);
@@ -177,11 +212,6 @@ export function outcome(
 			str(params.filePath) ||
 			str(params.notebook_path);
 		return path ? { kind: 'file', label: path, ref: path } : null;
-	}
-	if (MESSAGE_TOOLS.has(name)) {
-		if (name === 'message' && READ_ACTION.test(str(params.action))) return null;
-		const to = str(params.target) || str(params.conversationRef) || str(params.channel);
-		return { kind: 'message', label: clip(`Message${to ? ` to ${to}` : ''}`) };
 	}
 	if (CONFIG_TOOLS.has(name)) {
 		const action = str(params.action);
@@ -204,11 +234,11 @@ export function outcome(
 /** Did this call raise a Question or Decision (directly, or from inside a Code Mode script)? */
 export function raisesAsk(toolName: string, params: Record<string, unknown>): boolean {
 	const name = toolName.toLowerCase().replace(/^mcp__[^_]+(?:_[^_]+)*?__/, '');
-	if (name === 'falcon_work_ask') return true;
-	if (name === 'falcon_work')
+	if (/^(?:fredbot|falcon)_work_ask$/.test(name)) return true;
+	if (/^(?:fredbot|falcon)_work$/.test(name))
 		return ['raise_question', 'raise_decision', 'add_hypothesis'].includes(str(params.command));
 	const script = str(params.code) || str(params.script) || str(params.command);
-	return /falcon_work_ask\s*\(|['"](raise_question|raise_decision)['"]/.test(script);
+	return /(?:fredbot|falcon)_work_ask\s*\(|['"](raise_question|raise_decision)['"]/.test(script);
 }
 
 /** Did this call record or correct Work itself? Then the agent's record wins for that turn. */

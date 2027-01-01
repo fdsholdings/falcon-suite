@@ -1,6 +1,7 @@
 import { defineControlUiPlugin, type ControlUiViewContext } from 'openclaw/plugin-sdk/control-ui';
 import { createFeatureClient } from 'openclaw/plugin-sdk/feature-contract';
 import { contract } from './contract.js';
+import { el, behaviorEditor } from './editor-ui.js';
 import { PLUGIN_ID } from './identity.js';
 import './control-ui.css';
 
@@ -14,13 +15,6 @@ type Overview = {
 
 const DEFAULT_MEMORY: MemorySettings = { private: true, shared: false, background: true };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string) {
-	const node = document.createElement(tag);
-	if (text !== undefined) node.textContent = text;
-	if (cls) node.className = cls;
-	return node;
-}
-
 function mount(container: HTMLElement, context: ControlUiViewContext) {
 	const host = context.host;
 	const feature = createFeatureClient(contract, host);
@@ -30,10 +24,19 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		el('h1', 'Fredbot Config'),
 		el(
 			'p',
-			'Choose which agents use the Fredbot v1 system prompt and what workspace memory they receive. v1 applies to embedded agents; CLI, native Codex and ACP stay stock.',
+			'Choose an agent’s role, communication and boundaries. Prompt and workspace memory switches save immediately. Behavior changes require preview and save.',
 			'fc-description'
 		)
 	);
+	const scope = el('details', undefined, 'fc-scope');
+	scope.append(
+		el('summary', 'Which turns change?'),
+		el(
+			'p',
+			'Enabled embedded OpenClaw turns use this prompt. Reported CLI, native Codex, ACP and other harnesses stay stock. Older hosts may omit path or harness; missing values remain eligible. Off or a failed prompt build leaves OpenClaw in control. Workspace memory switches do not change your memory provider.'
+		)
+	);
+	header.append(scope);
 	const notice = el('p', undefined, 'fc-notice');
 	notice.setAttribute('role', 'status');
 	const list = el('ul', undefined, 'fc-list');
@@ -46,6 +49,8 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	let failed: string | null = null;
 	let saveError: string | null = null;
 	let disposed = false;
+	let editor: { id: string; node: HTMLElement } | undefined;
+	let renderedRows = '';
 	const busy = new Set<string>();
 
 	const agents = () => (host.agents.rows as readonly AgentRow[]) ?? [];
@@ -62,7 +67,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		busy.add(agentId);
 		input.disabled = true;
 		void feature
-			.invoke('set', { agent_id: agentId, enabled: checked })
+			.invoke('set', { agent_id: agentId, enabled: checked }, { agentId })
 			.then((value: unknown) => {
 				const result = value as { agent_id: string; enabled: boolean; memory?: MemorySettings };
 				if (disposed) return;
@@ -103,7 +108,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		busy.add(busyKey);
 		input.disabled = true;
 		void feature
-			.invoke('set_memory', { agent_id: agentId, memory: { [key]: checked } })
+			.invoke('set_memory', { agent_id: agentId, memory: { [key]: checked } }, { agentId })
 			.then((value: unknown) => {
 				const result = value as { agent_id: string; enabled: boolean; memory: MemorySettings };
 				if (disposed) return;
@@ -130,13 +135,19 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 		input.type = 'checkbox';
 		input.setAttribute('aria-label', `${label} for ${agentId}`);
 		input.checked = agentSettings(agentId).memory[key];
-		input.disabled = busy.has(agentId);
+		input.disabled = busy.has(agentId) || !!editor;
 		input.addEventListener('change', () => toggleMemory(agentId, key, input.checked, input));
 		row.append(el('span', label), input);
 		return row;
 	}
 
+	function rowKey() {
+		return JSON.stringify(agents().map(({ id, name }) => [id, name]));
+	}
+
 	function render() {
+		renderedRows = rowKey();
+		if (editor && !agents().some((row) => row.id === editor?.id)) editor = undefined;
 		list.replaceChildren();
 		if (failed) {
 			setNotice(failed, true);
@@ -165,7 +176,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 			input.setAttribute('role', 'switch');
 			input.setAttribute('aria-label', `Fredbot v1 prompt for ${name}`);
 			input.checked = current.enabled;
-			input.disabled = busy.has(agent.id);
+			input.disabled = busy.has(agent.id) || !!editor;
 			input.addEventListener('change', () => toggle(agent.id, input.checked, input));
 			label.append(copy, input);
 			item.append(label);
@@ -183,11 +194,32 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 				);
 				item.append(memory);
 			}
+			if (editor?.id === agent.id) item.append(editor.node);
+			else {
+				const edit = el('button', 'Edit behavior', 'fc-edit');
+				edit.type = 'button';
+				edit.setAttribute('aria-label', `Edit behavior for ${name}`);
+				edit.disabled = !!editor || busy.size > 0;
+				edit.addEventListener('click', () => {
+					if (busy.size || editor) return;
+					editor = {
+						id: agent.id,
+						node: behaviorEditor(feature, agent.id, () => {
+							editor = undefined;
+							render();
+						})
+					};
+					render();
+				});
+				item.append(edit);
+			}
 			list.append(item);
 		}
 	}
 
-	const unsubscribe = host.subscribe(() => render());
+	const unsubscribe = host.subscribe(() => {
+		if (!disposed && rowKey() !== renderedRows) render();
+	});
 	void host.agents.refresh().catch(() => undefined);
 	void feature
 		.invoke('overview', {})

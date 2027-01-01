@@ -16,3 +16,6 @@ workers/*/wrangler.private.jsonc
 workers/*/.dev.vars*
 workers/*/.wrangler/
 workers/*/worker-configuration.d.ts
+
+# Gateway temporary test workspaces
+/.openclaw/tmp/

@@ -64,12 +64,12 @@ const ui: ProviderUi = {
 	baseline: ['oauth'],
 	permissions: 'provider',
 	consent_note:
-		"You'll choose what Falcon Link can do on HubSpot's own approval page. Once you're connected, this page shows what HubSpot allowed.",
+		"You'll choose what Fredbot Tools can do on HubSpot's own approval page. Once you're connected, this page shows what HubSpot allowed.",
 	connect: 'Connect to HubSpot',
 	key: {
 		action: 'Use a service key',
 		field: 'Service key',
-		help: 'Create a service key in your HubSpot account settings, then paste it here. Falcon Link keeps it only in this account’s own HubSpot settings on this Office.',
+		help: 'Create a service key in your HubSpot account settings, then paste it here. Fredbot Tools keeps it only in this account’s own HubSpot settings on this Office.',
 		note: 'Service keys work for the whole HubSpot account, and HubSpot has no per-user audit trail for them: changes show as made by the key, not by a person.'
 	},
 	revoke: (a) =>
@@ -87,7 +87,7 @@ const ui: ProviderUi = {
 	remove_note: (a) =>
 		serviceKey(a)
 			? 'The service key keeps working in HubSpot until you deactivate it there.'
-			: "Falcon Link stays in HubSpot's Connected apps until you remove it there.",
+			: "Fredbot Tools stays in HubSpot's Connected apps until you remove it there.",
 	title: (a) =>
 		serviceKey(a) || !a.email ? (a.provider_id ? `HubSpot account ${a.provider_id}` : null) : null,
 	tags: (a) =>

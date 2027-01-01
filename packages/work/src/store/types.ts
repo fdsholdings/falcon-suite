@@ -2,7 +2,7 @@
 
 /**
  * Who is acting. `id` is `person:<profile>` for humans, `agent:<agentId>` for agents, and
- * `work:clerk` for Falcon Work's own clerk (spec §3).
+ * `work:clerk` for Fredbot Work's own clerk (spec §3).
  */
 export type Actor = { kind: 'human' | 'agent' | 'work'; id: string };
 

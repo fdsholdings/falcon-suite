@@ -1,9 +1,33 @@
-// Falcon Work 2.0 schema. Mirrors docs/work-spec.md §4.
+// Fredbot Work 2.0 schema. Mirrors docs/work-spec.md §4.
 // Ids are text. Times are ISO-8601 UTC text. Mutable objects carry an optimistic `version`.
 // JSON columns hold arrays/objects that are always read and written whole.
 
-/** 2.0 databases start at 100; anything below is a Work 5 database, set aside on first start (§8). */
-export const SCHEMA_VERSION = 100;
+/** Schema 101 adds private goal records to schema 100; older versions are refused. */
+export const SCHEMA_VERSION = 101;
+
+// Private versioned outcomes can point at a shared project, but never copy personal
+// constraints into project titles, activity, searches or unscoped legacy reads.
+export const GOAL_TABLES = `
+CREATE TABLE goal (
+ id TEXT PRIMARY KEY,
+ owner TEXT NOT NULL,
+ agent TEXT NOT NULL,
+ audience TEXT NOT NULL,
+ project_id TEXT REFERENCES project(id),
+ state TEXT NOT NULL CHECK(json_valid(state)),
+ updated_at TEXT NOT NULL,
+ version INTEGER NOT NULL
+) STRICT;
+CREATE INDEX goal_scope ON goal(owner,agent,audience,updated_at);
+CREATE TABLE goal_source (
+ session TEXT NOT NULL,
+ message TEXT NOT NULL,
+ scope TEXT NOT NULL,
+ at TEXT NOT NULL,
+ goal_id TEXT REFERENCES goal(id),
+ PRIMARY KEY(session,message,scope)
+) STRICT;
+`;
 
 /**
  * What the clerk keeps (spec §3, §4). Raw tool calls are never stored: a timeline entry holds a
@@ -65,6 +89,7 @@ CREATE TABLE meta (
 `;
 
 export const SCHEMA = `
+${GOAL_TABLES}
 CREATE TABLE job (
 	id TEXT PRIMARY KEY,
 	title TEXT NOT NULL,

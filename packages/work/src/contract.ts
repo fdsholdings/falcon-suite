@@ -16,6 +16,7 @@ export const COMMAND_NAMES = [
 
 export const VIEWS = [
 	'home',
+	'goals',
 	'project',
 	'task',
 	'job',
@@ -67,15 +68,49 @@ const PlanMilestone = Type.Object(
 );
 
 const NOTE =
-	'Falcon Work keeps its own record from conversations; use these tools only when the person asks you to change it.';
+	'Fredbot Work keeps its own record from conversations; use these tools only when the person asks you to change it.';
 
 export const contract = defineFeatureContract({
 	pluginId: PLUGIN_ID,
 	operations: {
+		goal: {
+			kind: 'action',
+			description:
+				'Record progress on an active goal (action progress, id and expected_version from fredbot_work_read view=goals; evidence, next safe step, or a new decision). Only the person can create, revise, adopt, postpone, dismiss, cancel or verify completion here. Never starts work, changes permissions or controls the OpenClaw session goal.',
+			input: Type.Object(
+				{
+					action: Lit([
+						'progress',
+						'create',
+						'revise',
+						'track',
+						'later',
+						'dismiss',
+						'cancel',
+						'finish'
+					]),
+					id: Type.Optional(Id),
+					expected_version: Type.Optional(Type.Integer({ minimum: 1 })),
+					agent: Type.Optional(Id),
+					project_id: Type.Optional(Id),
+					outcome: Type.Optional(Str(2000, 'Outcome')),
+					success: Type.Optional(Str(2000, 'Success condition')),
+					restrictions: Type.Optional(Type.String({ maxLength: 8000 })),
+					next: Type.Optional(Str(2000, 'Next safe step')),
+					decision: Type.Optional(Type.String({ maxLength: 2000 })),
+					evidence: Type.Optional(Str(2000, 'Evidence for the current success condition')),
+					checked_success: Type.Optional(Str(2000, 'Success condition the person verified')),
+					receipt: Type.Optional(Str(1000, 'Independent delivery receipt'))
+				},
+				{ additionalProperties: false }
+			),
+			output: Type.Unknown(),
+			tool: { name: 'fredbot_work_goal', label: 'Record goal progress' }
+		},
 		read: {
 			kind: 'query',
 			description:
-				'Read Falcon Work, the record of what your agents are doing for the person. view: home (what needs the person, what is in motion, what happened) · project, task, job (id) · search (text) · get (any id) · needs_you · help (command: the full input of one falcon_work command).',
+				'Read Fredbot Work, the record of what your agents are doing for the person. view: goals (scoped goals, suggestions, history; tracking never grants approval) · home (what needs the person, what is in motion, what happened) · project, task, job (id) · search (text) · get (any id) · needs_you · help (command: the full input of one fredbot_work command).',
 			input: Type.Object(
 				{
 					view: Lit(VIEWS),
@@ -89,11 +124,11 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work_read', label: 'Read Falcon Work' }
+			tool: { name: 'fredbot_work_read', label: 'Read Fredbot Work' }
 		},
 		do: {
 			kind: 'action',
-			description: `${NOTE} Any other change to Falcon Work: one command per call, as {command, id?, expected_version?, input}. falcon_work_read view=help command=<name> gives a command's input. Commands: ${COMMAND_NAMES.join(', ')}.`,
+			description: `${NOTE} Any other change to Fredbot Work: one command per call, as {command, id?, expected_version?, input}. fredbot_work_read view=help command=<name> gives a command's input. Commands: ${COMMAND_NAMES.join(', ')}.`,
 			input: Type.Object(
 				{
 					command: Lit(COMMAND_NAMES),
@@ -105,7 +140,7 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work', label: 'Change Falcon Work' }
+			tool: { name: 'fredbot_work', label: 'Change Fredbot Work' }
 		},
 		plan: {
 			kind: 'action',
@@ -148,7 +183,7 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work_plan', label: 'Plan a Project' }
+			tool: { name: 'fredbot_work_plan', label: 'Plan a Project' }
 		},
 		task: {
 			kind: 'action',
@@ -188,7 +223,7 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work_task', label: 'Track a Task' }
+			tool: { name: 'fredbot_work_task', label: 'Track a Task' }
 		},
 		job: {
 			kind: 'action',
@@ -227,11 +262,11 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work_job', label: 'Keep a Job' }
+			tool: { name: 'fredbot_work_job', label: 'Keep a Job' }
 		},
 		ask: {
 			kind: 'action',
-			description: `${NOTE} Ask the person: it shows under Needs you on their Falcon Work page until answered, with a link to this conversation. kind question: things you need to know; pass questions[] to ask several at once, one per thing (prompt, impact, hypothesis = your best guess). kind decision: a choice for them to make (prompt, options, recommendation, consequence_of_no_decision). about: ids of what it concerns. holds: Tasks that cannot go on until it is answered.`,
+			description: `${NOTE} Ask the person: it shows under Needs you on their Fredbot Work page until answered, with a link to this conversation. kind question: things you need to know; pass questions[] to ask several at once, one per thing (prompt, impact, hypothesis = your best guess). kind decision: a choice for them to make (prompt, options, recommendation, consequence_of_no_decision). about: ids of what it concerns. holds: Tasks that cannot go on until it is answered.`,
 			input: Type.Object(
 				{
 					kind: Lit(['question', 'decision']),
@@ -284,7 +319,7 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work_ask', label: 'Ask the person' }
+			tool: { name: 'fredbot_work_ask', label: 'Ask the person' }
 		},
 		finding: {
 			kind: 'action',
@@ -299,10 +334,18 @@ export const contract = defineFeatureContract({
 				{ additionalProperties: false }
 			),
 			output: Type.Unknown(),
-			tool: { name: 'falcon_work_finding', label: 'Record a Finding' }
+			tool: { name: 'fredbot_work_finding', label: 'Record a Finding' }
 		}
 	},
 	events: {
 		changed: Type.Object({ at: Type.String() }, { additionalProperties: false })
 	}
 });
+
+// Only the tools shipped under the prior identity have compatibility names.
+export const legacyTools: Readonly<Record<string, string>> = Object.fromEntries(
+	['', '_ask', '_finding', '_job', '_plan', '_read', '_task'].map((s) => [
+		'fredbot_work' + s,
+		'falcon_work' + s
+	])
+);

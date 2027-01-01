@@ -15,7 +15,7 @@ process.on('exit', () => {
 
 /** A private temporary state directory, removed when the test process exits. */
 export const tempState = () => {
-	const dir = mkdtempSync(join(tmpdir(), 'falcon-vault-test-'));
+	const dir = mkdtempSync(join(tmpdir(), 'fredbot-vault-test-'));
 	chmodSync(dir, 0o700);
 	made.push(dir);
 	return dir;
@@ -24,7 +24,7 @@ export const tempState = () => {
 const ab = (u8) => u8.buffer.slice(u8.byteOffset, u8.byteOffset + u8.byteLength);
 
 /**
- * A database made the way KeePassXC (or Falcon Dash 4.x) made Verl's: KDBX 4, AES-KDF, key file
+ * A database made the way a compatible KeePassXC client creates it: KDBX 4, AES-KDF, key file
  * only, Recycle Bin on. `entries` are `[groupPath, title, { UserName, Password, URL, Notes }]`.
  */
 export async function externalDatabase(dir, entries = []) {
@@ -82,7 +82,7 @@ export async function onDisk(dir) {
 export async function openOps(dir) {
 	const vault = new Vault(dir);
 	await vault.open();
-	return new VaultOps(vault, new Audit(join(dir, 'falcon-vault', 'audit.db')));
+	return new VaultOps(vault, new Audit(join(vault.dataDir, 'audit.db')));
 }
 
 export const FRED = 'person:fred';

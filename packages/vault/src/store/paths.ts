@@ -1,3 +1,4 @@
+import { PLUGIN_ID } from '../identity.js';
 // Locations, field names and the Reference grammar (spec §3, §5). Browser-safe: no Node imports.
 
 /** The KeePassXC fields a Reference can name. `Path` alone means Password. */
@@ -5,18 +6,18 @@ export const FIELDS = ['Password', 'UserName', 'URL', 'Notes', 'Title'] as const
 export type Field = (typeof FIELDS)[number];
 
 /** The secret-provider integration declared in openclaw.plugin.json (`secretProviderIntegrations`). */
-export const INTEGRATION_ID = 'falcon-vault';
+export const INTEGRATION_ID = PLUGIN_ID;
 /** The provider alias a new setup gets, when config names none of its own (spec §14.2). */
-export const DEFAULT_PROVIDER_ALIAS = 'falcon-vault';
+export const DEFAULT_PROVIDER_ALIAS = PLUGIN_ID;
 
 /**
  * Fixed locations under the Gateway's state directory (spec §3). The database and key are the
- * operator's; the plugin's own data folder is always `falcon-vault`, whatever the plugin id, so
- * every build shares one lock around the one database.
+ * operator's. The default data folder applies only to new installs. Both processes use
+ * vaultDirectory to select the existing single lock and audit history on upgrade.
  */
 export const DB_FILE = 'passwords.kdbx';
 export const KEY_FILE = 'vault.key';
-export const DATA_DIR = 'falcon-vault';
+export const DATA_DIR = PLUGIN_ID;
 export const LOCK_FILE = 'vault.lock';
 export const AUDIT_FILE = 'audit.db';
 

@@ -1,6 +1,6 @@
 {
-  "id": "falcon-work",
-  "name": "Falcon Work",
+  "id": "fredbot-work",
+  "name": "Fredbot Work",
   "description": "A record of what your agents do for you, kept from your conversations.",
   "version": "2.0.0-dev.0",
   "categories": [
@@ -9,19 +9,35 @@
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {}
+    "properties": {
+      "legacyTools": {
+        "type": "boolean",
+        "description": "Enable previous tool names during the compatibility release. Defaults to existing legacy stores only."
+      }
+    }
   },
   "activation": {
     "onStartup": true
   },
   "controlUi": {
-    "entry": "dist/control-ui/82f5d4e45c2400f3fdeafb1a39d3ba1ddf9ff53825ae432ff86bebce987ea727/index.js",
+    "entry": "dist/control-ui/2bf7926c8912f5bbf920c72b8e83629d507e0537c6492cd3e19df21589566b23/index.js",
     "styles": [
-      "dist/control-ui/82f5d4e45c2400f3fdeafb1a39d3ba1ddf9ff53825ae432ff86bebce987ea727/index.css"
+      "dist/control-ui/2bf7926c8912f5bbf920c72b8e83629d507e0537c6492cd3e19df21589566b23/index.css"
     ]
   },
+  "legacyPluginIds": [
+    "falcon-work"
+  ],
   "contracts": {
     "tools": [
+      "fredbot_work_ask",
+      "fredbot_work",
+      "fredbot_work_finding",
+      "fredbot_work_goal",
+      "fredbot_work_job",
+      "fredbot_work_plan",
+      "fredbot_work_read",
+      "fredbot_work_task",
       "falcon_work_ask",
       "falcon_work",
       "falcon_work_finding",

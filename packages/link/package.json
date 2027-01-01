@@ -1,7 +1,7 @@
 {
-  "name": "@fdsouvenir/falcon-link",
-  "version": "0.1.0-dev.0",
-  "description": "Falcon Link for OpenClaw: connect and maintain known integrations.",
+  "name": "@fdsouvenir/fredbot-tools",
+  "version": "0.2.0-dev.0",
+  "description": "Fredbot Tools for OpenClaw: connect and maintain known integrations.",
   "type": "module",
   "license": "CC-BY-NC-4.0",
   "repository": {

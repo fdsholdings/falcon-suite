@@ -166,13 +166,13 @@ async function activate(
 		const currentDigest = sha256(await readFile(command));
 		if (currentDigest !== nextDigest) {
 			const previous = await readReceipt(receiptPath);
-			// A self-updating CLI that Link installed may have changed its own bytes since.
+			// A self-updating CLI that Fredbot Tools installed may have changed its own bytes since.
 			const ours =
 				previous?.binary_sha256 === currentDigest ||
 				(selfUpdating && previous?.self_updating === true && previous.path === command);
 			if (!ours && !replace)
 				throw new Error(
-					'Existing CLI was installed or changed outside Link; it has been preserved.'
+					'Existing CLI was installed or changed outside Fredbot Tools; it has been preserved.'
 				);
 			await copyFile(command, path.join(base, `previous-${randomUUID()}`));
 		}
@@ -209,7 +209,7 @@ async function writeReceipt(base: string, receipt: Receipt) {
 const busy = new Set<string>();
 export async function install(dir: string, provider: string, replace = false) {
 	if (process.platform !== 'linux' || !['x64', 'arm64'].includes(process.arch))
-		throw new Error('Link installs CLIs on Linux x64 and arm64 only.');
+		throw new Error('Fredbot Tools installs CLIs on Linux x64 and arm64 only.');
 	const p = providerOf(provider);
 	if (p.tool.source.kind === 'github_binary' && !p.tool.source.assets[arch()])
 		throw new Error(`${p.ui.name} doesn't publish a ${p.tool.binary} build for this computer.`);
@@ -226,7 +226,7 @@ export async function install(dir: string, provider: string, replace = false) {
 		busy.delete(lock);
 	}
 }
-// A self-updating CLI that Link installed updates itself with its own command. Otherwise
+// A self-updating CLI that Fredbot Tools installed updates itself with its own command. Otherwise
 // Link downloads the published binary and verifies its SHA-256.
 async function installVendor(provider: string, base: string, replace: boolean) {
 	const tool = providerOf(provider).tool;

@@ -197,7 +197,7 @@ export function mountVault(container: HTMLElement, first: ControlUiViewContext) 
 	const header = h(
 		'header',
 		{ class: 'fv-header' },
-		h('h1', { class: 'fv-title' }, `Falcon Vault v${PLUGIN_VERSION.replace(/^[^-]+-/, '')}`),
+		h('h1', { class: 'fv-title' }, `Fredbot Vault v${PLUGIN_VERSION.replace(/^[^-]+-/, '')}`),
 		h(
 			'div',
 			{ class: 'fv-header-actions' },
@@ -343,7 +343,7 @@ export function mountVault(container: HTMLElement, first: ControlUiViewContext) 
 			h(
 				'div',
 				{ class: 'fv-unavailable', role: 'alert' },
-				h('h2', { class: 'fv-unavailable-title' }, 'Falcon Vault unavailable'),
+				h('h2', { class: 'fv-unavailable-title' }, 'Fredbot Vault unavailable'),
 				h('p', null, reason),
 				h('button', { class: 'fv-btn', type: 'button', on: { click: () => load() } }, 'Retry')
 			)
@@ -484,7 +484,7 @@ export function mountVault(container: HTMLElement, first: ControlUiViewContext) 
 			),
 			...(pane ? [pane] : [])
 		);
-		document.title = `${listTitle(c, entries.length).split(' · ')[0]} · Falcon Vault`;
+		document.title = `${listTitle(c, entries.length).split(' · ')[0]} · Fredbot Vault`;
 	}
 
 	const onKey = (e: KeyboardEvent) => {

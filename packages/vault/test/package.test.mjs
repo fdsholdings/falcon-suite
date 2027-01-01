@@ -7,10 +7,11 @@ const pkg = JSON.parse(read('package.json'));
 const manifest = JSON.parse(read('openclaw.plugin.json'));
 
 test('package and manifest agree on identity and version', () => {
-	assert.equal(manifest.id, 'falcon-vault');
-	assert.equal(pkg.name, '@fdsouvenir/falcon-vault');
+	assert.equal(manifest.id, 'fredbot-vault');
+	assert.equal(pkg.name, '@fdsouvenir/fredbot-vault');
 	assert.equal(manifest.version, pkg.version);
-	assert.deepEqual(manifest.contracts.tools, ['falcon_vault']);
+	assert.deepEqual(manifest.legacyPluginIds, ['falcon-vault']);
+	assert.deepEqual(manifest.contracts.tools, ['fredbot_vault', 'falcon_vault']);
 });
 
 test('the source identity is the production one', async () => {
@@ -48,7 +49,7 @@ test('only the agent operation declares a tool', async () => {
 	const tools = Object.entries(contract.operations)
 		.filter(([, op]) => op.tool)
 		.map(([name, op]) => [name, op.tool.name]);
-	assert.deepEqual(tools, [['agent', 'falcon_vault']]);
+	assert.deepEqual(tools, [['agent', 'fredbot_vault']]);
 	assert.equal(contract.operations.reveal.kind, 'action', 'reveal needs operator.write');
 });
 

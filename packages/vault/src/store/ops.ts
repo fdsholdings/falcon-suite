@@ -730,7 +730,7 @@ export class VaultOps {
 				return {
 					outcome: 'rejected',
 					code: 'unavailable',
-					reason: 'Falcon Vault could not record this change in History, so it was not made'
+					reason: 'Fredbot Vault could not record this change in History, so it was not made'
 				};
 			throw error;
 		}

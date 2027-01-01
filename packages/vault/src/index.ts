@@ -1,10 +1,13 @@
+import path from 'node:path';
+import { getToolPluginMetadata, toolPluginMetadataSymbol } from 'openclaw/plugin-sdk/tool-plugin';
+import { vaultDirectory } from './store/directory.js';
 import {
 	defineFeaturePlugin,
 	type FeatureInvocationContext
 } from 'openclaw/plugin-sdk/feature-plugin';
 import { getRuntimeConfigSourceSnapshot } from 'openclaw/plugin-sdk/runtime-config-snapshot';
-import { contract } from './contract.js';
-import { PLUGIN_ID } from './identity.js';
+import { contract, legacyTools } from './contract.js';
+import { LEGACY_ID, PLUGIN_ID } from './identity.js';
 import { currentHuman } from './plugin/identity.js';
 import { secureResolverPath } from './plugin/install.js';
 import { currentVault, lastFailure, startVault } from './plugin/runtime.js';
@@ -17,7 +20,7 @@ import { vaultProviders } from './store/usages.js';
 function actorFor(context: FeatureInvocationContext): Actor {
 	if (context.source === 'tool') {
 		const agentId = context.tool.agentId;
-		if (!agentId) throw new Error('Falcon Vault needs the calling agent');
+		if (!agentId) throw new Error('Fredbot Vault needs the calling agent');
 		return `agent:${agentId}`;
 	}
 	const human = currentHuman();
@@ -29,7 +32,7 @@ function actorFor(context: FeatureInvocationContext): Actor {
 		const scopes = context.action.client?.scopes ?? [];
 		if (scopes.some((s) => s.startsWith('operator.'))) return 'person:gateway-owner';
 	}
-	throw new Error('Falcon Vault needs a signed-in person');
+	throw new Error('Fredbot Vault needs a signed-in person');
 }
 
 /** A retried tool call carries the same id, so its key makes the retry a no-op (spec §10). */
@@ -56,7 +59,7 @@ async function answer<T>(run: () => Promise<T>) {
 
 const feature = defineFeaturePlugin({
 	contract,
-	name: 'Falcon Vault',
+	name: 'Fredbot Vault',
 	description: 'Credentials for your agents and OpenClaw, stored in your KeePassXC database.',
 	setup(api, events) {
 		// The plugin's own directory, read while registering (the API does not answer it later).
@@ -73,21 +76,21 @@ const feature = defineFeaturePlugin({
 					const fixed = secureResolverPath(root);
 					if (fixed.length)
 						api.logger?.info?.(
-							`Falcon Vault removed group/world write from ${fixed.join(', ')} so OpenClaw can run its resolver; run \`openclaw secrets reload\` if Vault references failed at startup`
+							`Fredbot Vault removed group/world write from ${fixed.join(', ')} so OpenClaw can run its resolver; run \`openclaw secrets reload\` if Vault references failed at startup`
 						);
 				} catch (error) {
 					api.logger?.warn?.(
-						`Falcon Vault could not check its resolver path: ${(error as Error).message}`
+						`Fredbot Vault could not check its resolver path: ${(error as Error).message}`
 					);
 				}
-				// Feature plugins take no config in this SDK, so the locations are fixed (spec §3).
+				// Storage locations are not configurable (spec §3).
 				try {
 					await startVault(ctx.stateDir);
 					ctx.serviceHealth?.clearFailure();
 				} catch (error) {
 					// The Vault tab says why; the Gateway's service health carries the same reason.
 					ctx.serviceHealth?.reportFailure(error);
-					api.logger?.warn?.(`Falcon Vault unavailable: ${(error as Error).message}`);
+					api.logger?.warn?.(`Fredbot Vault unavailable: ${(error as Error).message}`);
 				}
 			}
 			// No stop: the Vault is shared with the registration that replaces this one.
@@ -111,7 +114,7 @@ const feature = defineFeaturePlugin({
 			try {
 				events.emit('changed', { at: new Date().toISOString() });
 			} catch (error) {
-				api.logger?.warn?.(`Falcon Vault change notice failed: ${(error as Error).message}`);
+				api.logger?.warn?.(`Fredbot Vault change notice failed: ${(error as Error).message}`);
 			}
 		};
 		const committed = <T extends { outcome: string }>(r: T) => {
@@ -128,10 +131,11 @@ const feature = defineFeaturePlugin({
 					sessionKey: request.session,
 					agentId
 				});
-				if (!queued) api.logger?.warn?.(`Falcon Vault could not tell ${request.actor}: not queued`);
+				if (!queued)
+					api.logger?.warn?.(`Fredbot Vault could not tell ${request.actor}: not queued`);
 			} catch (error) {
 				api.logger?.warn?.(
-					`Falcon Vault could not tell ${request.actor}: ${(error as Error).message}`
+					`Fredbot Vault could not tell ${request.actor}: ${(error as Error).message}`
 				);
 			}
 		};
@@ -212,7 +216,7 @@ const feature = defineFeaturePlugin({
 						if (result.outcome === 'committed' && request && request.actor !== actor)
 							tell(
 								request,
-								`Falcon Vault: your request for ${i.path} was withdrawn by ${actor}; it will not be filled.`
+								`Fredbot Vault: your request for ${i.path} was withdrawn by ${actor}; it will not be filled.`
 							);
 						return committed(result);
 					}
@@ -247,7 +251,7 @@ const feature = defineFeaturePlugin({
 				} catch (error) {
 					// Never an empty list: the tab shows why (spec §3).
 					return {
-						unavailable: (error as Error).message ?? lastFailure() ?? 'Falcon Vault is unavailable'
+						unavailable: (error as Error).message ?? lastFailure() ?? 'Fredbot Vault is unavailable'
 					};
 				}
 				switch (input.view) {
@@ -317,7 +321,7 @@ const feature = defineFeaturePlugin({
 						if (result.outcome === 'committed')
 							tell(
 								request,
-								`Falcon Vault: the entry you requested, ${result.path}, now has a value.${result.reference ? ` Retrieve it with falcon_vault action retrieve, or use its config reference "${result.reference}".` : ''}`
+								`Fredbot Vault: the entry you requested, ${result.path}, now has a value.${result.reference ? ` Retrieve it with fredbot_vault action retrieve, or use its config reference "${result.reference}".` : ''}`
 							);
 						return committed(result);
 					}
@@ -327,7 +331,7 @@ const feature = defineFeaturePlugin({
 						if (result.outcome === 'committed')
 							tell(
 								request,
-								`Falcon Vault: your request for ${at.path} was dismissed; it will not be filled.`
+								`Fredbot Vault: your request for ${at.path} was dismissed; it will not be filled.`
 							);
 						return committed(result);
 					}
@@ -350,4 +354,64 @@ const feature = defineFeaturePlugin({
 	}
 });
 
-export default feature;
+// Declare the aliases for static policy checks, but expose them only for a legacy store.
+// Reuse the SDK's factory (validation, caller context, admission, cancellation and call ID).
+// The oldest supported SDK has no isToolAvailable; null is supported by both generations.
+const metadata = getToolPluginMetadata(feature)!;
+metadata.configSchema = {
+	type: 'object',
+	additionalProperties: false,
+	properties: {
+		legacyTools: {
+			type: 'boolean',
+			description:
+				'Enable previous tool names during the compatibility release. Defaults to existing legacy stores only.'
+		}
+	}
+};
+
+for (const tool of [...metadata.tools]) {
+	const name = legacyTools[tool.name];
+	if (name) metadata.tools.push({ ...tool, name });
+}
+const plugin: typeof feature = {
+	...feature,
+	configSchema: { jsonSchema: metadata.configSchema },
+	register(api) {
+		let stateDir: string | undefined;
+		const registerService: typeof api.registerService = (service) => {
+			if (service.id !== PLUGIN_ID) return api.registerService(service);
+			api.registerService({
+				...service,
+				start(ctx) {
+					stateDir = ctx.stateDir;
+					return service.start(ctx);
+				}
+			});
+		};
+		const registerTool: typeof api.registerTool = (factory, options) => {
+			api.registerTool(factory, options);
+			const name = options?.name && legacyTools[options.name];
+			if (!name || typeof factory !== 'function') return;
+			api.registerTool(
+				(context) => {
+					const root =
+						stateDir ?? api.runtime?.state?.resolveStateDir?.() ?? process.env.OPENCLAW_STATE_DIR;
+					const upgraded = root && path.basename(vaultDirectory(root)) === LEGACY_ID;
+					if (!(api.pluginConfig?.legacyTools ?? upgraded)) return null;
+					const tool = factory(context);
+					return tool && !Array.isArray(tool) ? { ...tool, name } : null;
+				},
+				{ ...options, name }
+			);
+		};
+		return feature.register(
+			Object.create(api, {
+				registerService: { value: registerService },
+				registerTool: { value: registerTool }
+			})
+		);
+	}
+};
+Object.defineProperty(plugin, toolPluginMetadataSymbol, { value: metadata });
+export default plugin;

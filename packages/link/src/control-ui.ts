@@ -188,7 +188,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	const header = el('header', undefined, 'fl-header');
 	const heading = el('div');
 	heading.append(
-		el('h1', 'Falcon Link'),
+		el('h1', 'Fredbot Tools'),
 		el('p', 'Manage account connections for your agents.', 'fl-page-description')
 	);
 	header.append(heading);
@@ -292,7 +292,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 	function navigate(id: Provider | null) {
 		selected = id;
 		closeForm();
-		host.navigation.openPage({ id: 'link', params: id ? { integration: id } : {} });
+		host.navigation.openPage({ id: 'tools', params: id ? { integration: id } : {} });
 		render();
 	}
 	const refresh = button('Refresh', async () => load());
@@ -866,8 +866,8 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 			b.disabled = !canWrite();
 			return b;
 		};
-		const outside = `${i.cli} was installed outside Link.`;
-		// A tool Link didn't install, which Link can install: one plain fix, with a warning
+		const outside = `${i.cli} was installed outside Fredbot Tools.`;
+		// A tool Link didn't install, which Fredbot Tools can install: one plain fix, with a warning
 		// first when accounts will be signed out.
 		const fixable =
 			i.tool.state === 'installed' &&
@@ -881,14 +881,14 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 			add(
 				i.installable
 					? `Install ${i.cli} to connect ${i.name} accounts.`
-					: `Install ${i.cli} on this computer to connect ${i.name} accounts. Link can install it for you only on Linux.`,
+					: `Install ${i.cli} on this computer to connect ${i.name} accounts. Fredbot Tools can install it for you only on Linux.`,
 				i.installable ? install('Install') : undefined
 			);
 		else if (fixable) {
 			const fix = button('Fix it', () => confirmReinstall(i, fix), true);
 			fix.disabled = !canWrite();
 			add(
-				`This ${i.name} connection was set up outside Falcon Link, so Link can't keep it up to date.`,
+				`This ${i.name} connection was set up outside Fredbot Tools, so Fredbot Tools can't keep it up to date.`,
 				fix,
 				`${i.name} needs a quick fix.`
 			);
@@ -1060,7 +1060,7 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 						]
 					]
 				: []),
-			['Falcon Link version', PLUGIN_VERSION]
+			['Fredbot Tools version', PLUGIN_VERSION]
 		]) {
 			list.append(el('dt', term), el('dd', value));
 		}
@@ -1413,11 +1413,11 @@ function mount(container: HTMLElement, context: ControlUiViewContext) {
 export default defineControlUiPlugin({
 	id: PLUGIN_ID,
 	activate(host) {
-		host.ui.registerPage({ id: 'link', label: 'Falcon Link', mount });
+		host.ui.registerPage({ id: 'tools', label: 'Fredbot Tools', mount });
 		host.ui.registerNavigation({
-			id: 'link',
-			label: 'Falcon Link',
-			page: { id: 'link' },
+			id: 'tools',
+			label: 'Fredbot Tools',
+			page: { id: 'tools' },
 			icon: 'link'
 		});
 	}

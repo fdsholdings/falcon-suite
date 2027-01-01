@@ -279,6 +279,9 @@ test('the writer creates new work, Jev turns duplicates into updates, and the ch
 	).id;
 	w.do({ command: 'start', id: existing, input: {} }, CLERK);
 	clerk.mark('william', 'agent:william:dashboard:s1', ['new work']);
+	clerk.noteOutcomes('agent:william:dashboard:s1', [
+		{ kind: 'commit', label: 'Verified installation and machine authentication', ref: '0abc123' }
+	]);
 	const applied = await clerk.writerPass('william', 'agent:william:dashboard:s1');
 	assert.ok(applied >= 3, `applied ${applied}`);
 	assert.match(prompts[0].message, /install gcloud/);
@@ -300,11 +303,29 @@ test('the person answering in chat clears Needs you', async () => {
 	w.do(
 		{
 			command: 'raise_question',
-			input: { prompt: 'Resume or keep paused?', impact: 'i', answerable_by: [OWNER] }
+			input: {
+				prompt: 'Resume or keep paused?',
+				impact: 'i',
+				answerable_by: [OWNER],
+				session: 'agent:william:dashboard:s1'
+			}
 		},
 		CLERK
 	);
-	await clerk.checkAnswers('william', 'agent:william:dashboard:s1', 'resume it', 'run-1');
+	const source = {
+		owner: OWNER,
+		audience: 'owner-private',
+		agent: 'agent:william',
+		session: 'agent:william:dashboard:s1',
+		message: 'run-1',
+		at: w.now(),
+		verified: true
+	};
+	const answer = 'Answer ' + w.views.needsYou()[0].id + ': resume it';
+	clerk.checkAnswers({ ...source, owner: 'person:other' }, answer);
+	clerk.checkAnswers(source, 'resume it');
+	assert.equal(w.views.needsYou().length, 1);
+	clerk.checkAnswers(source, answer);
 	assert.equal(w.views.needsYou().length, 0);
 });
 
@@ -406,6 +427,9 @@ test('a writer that repeats a completion completes the Task once, without errors
 		});
 	const { w, clerk, events } = setup({ decisions: jev({ done: 0.9 }), complete, transcript });
 	clerk.mark('william', 'agent:william:dashboard:s1', ['new work']);
+	clerk.noteOutcomes('agent:william:dashboard:s1', [
+		{ kind: 'commit', label: 'Added the file', ref: '0abc123' }
+	]);
 	await clerk.writerPass('william', 'agent:william:dashboard:s1');
 	assert.equal(w.views.search('file')[0].state, 'completed');
 	assert.ok(!events.logs.some((l) => /rejected/.test(l)), events.logs.join('\n'));

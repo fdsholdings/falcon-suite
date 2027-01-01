@@ -1,14 +1,12 @@
-# Falcon Work 2.0 — command list
+# Fredbot Work 2.0 — command list
 
-Status: **matches the 2.0 code** on branch `work-2.0`, 2026-11-04. Companion to
-[work-spec.md](work-spec.md); uses its vocabulary only.
+Companion to [the Work specification](https://github.com/fdsholdings/falcon-suite/blob/main/docs/work-spec.md).
 
 ## 1. Who calls these
 
 Work writes its record itself (spec §3): the clerk calls these commands as **Work**
 (`work:clerk`). Agents call them through their tools only when the person asks them to change the
-record; people's and agents' entries win over Work's (§3 below). The Control UI is read-only and
-calls no commands.
+record; people's and agents' entries win over Work's (§3 below). The activity pages are read-only. Home also exposes the separate, owner-scoped goal operation below.
 
 Every command runs the same way, whoever calls it: validated against its input schema, committed
 atomically, logged as an immutable event (actor, time, object, version), and idempotent by key — a
@@ -20,23 +18,28 @@ blocked by §3), or `rejected` with a `code`, a `reason` and the commands to try
 
 ## 2. Tools
 
+The seven previous `falcon_work` names (base, read, plan, task, job, ask and finding)
+share the same validated handlers and tool-call IDs on upgrade. Fresh installs expose only
+the Fredbot names. No alias is needed for the new goal operation.
+
 Agents see Work as tools named for what they want to do. Each tool's description says that Work
 keeps its own record and that the tool is for changes the person asks for.
 
-- **`falcon_work_read`** — `view`: `home` (Needs you, the board, what happened; optional
+- **`fredbot_work_goal`** — `action: progress` with the current `id` and `expected_version` and a proposed `next` step, new `decision` or `evidence`. The source is the live admitted turn, not an argument. Only the owner can create, revise, adopt, dismiss, defer, cancel or verify completion in Work. Do not infer permission from a tracked suggestion or a progress note.
+- **`fredbot_work_read`** — `view`: `goals` (scoped active goals, suggestions, recent closed records and coverage) · `home` (goals, suggestions, Needs you, the board, what happened; optional
   `since`) · `project`, `task`, `job` (`id`) · `search` (`text`) · `get` (any id) · `needs_you` ·
   `help` (`command`: one command's full input). Never changes anything.
-- **`falcon_work_plan`** — create a Project with its Milestones and Tasks (`new_project`), or add
+- **`fredbot_work_plan`** — create a Project with its Milestones and Tasks (`new_project`), or add
   Milestones and Tasks to one (`project`).
-- **`falcon_work_task`** — `create` (standalone, or `project` / `milestone` / `job`; `start` to start
+- **`fredbot_work_task`** — `create` (standalone, or `project` / `milestone` / `job`; `start` to start
   it at once), `start`, `wait`, `resume`, `complete` (result and evidence), `abandon`.
-- **`falcon_work_job`** — `create` (title, instructions, automations), `edit`, `pause`, `resume`,
+- **`fredbot_work_job`** — `create` (title, instructions, automations), `edit`, `pause`, `resume`,
   `retire`, `link_automation`, `unlink_automation`.
-- **`falcon_work_ask`** — Questions (`questions[]` for several) or a Decision for the person; they
+- **`fredbot_work_ask`** — Questions (`questions[]` for several) or a Decision for the person; they
   show under Needs you with a link to the conversation that asked. `holds` names Tasks that wait
   until it is answered.
-- **`falcon_work_finding`** — a Finding with evidence.
-- **`falcon_work`** — any command below, one per call: `{command, id?, expected_version?, input}`.
+- **`fredbot_work_finding`** — a Finding with evidence.
+- **`fredbot_work`** — any command below, one per call: `{command, id?, expected_version?, input}`.
 
 Tools record the calling session against what they create or start, so the item's page links to
 it.
@@ -113,22 +116,22 @@ Done this week.
 Open Questions answerable by the person and pending Decisions they decide are **Needs you**. Each
 can carry the `session` it came from; the page links to it.
 
-| Command              | On       | Input                                                                                     | Does                                              |
-| -------------------- | -------- | ----------------------------------------------------------------------------------------- | ------------------------------------------------- |
-| `raise_question`     | —        | prompt, impact, answerable_by, targets?, hypothesis?, session?                            | Something the person needs to tell the agent.     |
-| `add_hypothesis`     | question | text                                                                                      | The agent's best guess, shown as a guess.         |
-| `answer`             | question | answer, confidence?, sources?                                                             | Answer (the clerk records answers given in chat). |
-| `accept_hypothesis`  | question | —                                                                                         | People only: accept the guess as the answer.      |
-| `withdraw_question`  | question | reason                                                                                    | No longer matters.                                |
-| `raise_decision`     | —        | prompt, options, recommendation, deciders, consequence_of_no_decision, targets?, session? | A choice for the person.                          |
-| `revise_decision`    | decision | the body, reason                                                                          | Revise while pending.                             |
-| `decide`             | decision | option, rationale?                                                                        | Decide (agents give a rationale).                 |
-| `defer_decision`     | decision | until, reason                                                                             | Out of Needs you until the date.                  |
-| `withdraw_decision`  | decision | reason                                                                                    | No longer needed.                                 |
-| `supersede_decision` | decision | successor, reason                                                                         | Replaced by another.                              |
-| `record_finding`     | —        | conclusion, confidence, sources, targets?                                                 | Something learned, with evidence.                 |
-| `retract_finding`    | finding  | reason                                                                                    | It turned out wrong.                              |
-| `supersede_finding`  | finding  | successor, reason                                                                         | Replaced by a newer Finding.                      |
+| Command              | On       | Input                                                                                     | Does                                          |
+| -------------------- | -------- | ----------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `raise_question`     | —        | prompt, impact, answerable_by, targets?, hypothesis?, session?                            | Something the person needs to tell the agent. |
+| `add_hypothesis`     | question | text                                                                                      | The agent's best guess, shown as a guess.     |
+| `answer`             | question | answer, confidence?, sources?                                                             | Answer an open question as the caller.        |
+| `accept_hypothesis`  | question | —                                                                                         | People only: accept the guess as the answer.  |
+| `withdraw_question`  | question | reason                                                                                    | No longer matters.                            |
+| `raise_decision`     | —        | prompt, options, recommendation, deciders, consequence_of_no_decision, targets?, session? | A choice for the person.                      |
+| `revise_decision`    | decision | the body, reason                                                                          | Revise while pending.                         |
+| `decide`             | decision | option, rationale?                                                                        | Decide (agents give a rationale).             |
+| `defer_decision`     | decision | until, reason                                                                             | Out of Needs you until the date.              |
+| `withdraw_decision`  | decision | reason                                                                                    | No longer needed.                             |
+| `supersede_decision` | decision | successor, reason                                                                         | Replaced by another.                          |
+| `record_finding`     | —        | conclusion, confidence, sources, targets?                                                 | Something learned, with evidence.             |
+| `retract_finding`    | finding  | reason                                                                                    | It turned out wrong.                          |
+| `supersede_finding`  | finding  | successor, reason                                                                         | Replaced by a newer Finding.                  |
 
 `targets` name what a Question, Decision or Finding is about: `{kind: job | project | milestone |
 task, id}`.

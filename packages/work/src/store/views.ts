@@ -621,7 +621,7 @@ export class Views {
 		].slice(0, limit);
 	}
 
-	/** Compact facts about one object for agents (falcon_work_read get). */
+	/** Compact facts about one object for agents (fredbot_work_read get). */
 	get(id: string) {
 		const kind = this.ref(id)?.kind;
 		if (kind === 'task') return this.task(id);

@@ -1,58 +1,90 @@
-# Fredbot Suite rebrand
+# Fredbot Suite release notes and migration
 
-Issue #56 changes the suite name, root package name, repository metadata, and release
-source provenance. It does not publish packages, migrate customer state, rename component
-identities, or remove existing plugins. Falcon Dash is retired and is not a suite component.
+**Compatibility release · review candidate.** The change prepares four separately installable packages. It does not rename a repository, move a registry listing, provision an account or upgrade a running Gateway. Release and deployment require separate approval.
 
-## Product names
+Work adds Goals and Suggestions alongside existing projects and tasks. Config lets you review per-agent settings. Tools replaces the integrations page. Vault keeps its KeePassXC database and supports both generations of provider keys during the transition. There is no automatic transfer of credentials, permissions or data between customers.
 
-| Product        | Previous name | Implementation issue |
-| -------------- | ------------- | -------------------- |
-| Fredbot Suite  | Falcon Suite  | #56                  |
-| Fredbot Tools  | Falcon Link   | #57                  |
-| Fredbot Vault  | Falcon Vault  | #58                  |
-| Fredbot Work   | Falcon Work   | #59                  |
-| Fredbot Config | Falcon Agents | #60                  |
+## One-release migration map
 
-Compatibility and migration are tracked in #61. Plugin IDs and tool names remain backward
-compatible for one release, as required by the master tracker. Do not mechanically replace
-`falcon` in state paths, database names, environment variables, tools, package names, manifests,
-or tests. Those names are contracts, and changing them requires the component/migration work.
+Package names include the **`@fdsouvenir/`** scope. Each plugin ID below is also the unscoped package name and the key under `plugins.entries`.
 
-## Repository administration
+| Product        | Previous package → new package                           | Plugin ID and config key         |
+| -------------- | -------------------------------------------------------- | -------------------------------- |
+| Fredbot Tools  | `@fdsouvenir/falcon-link` → `@fdsouvenir/fredbot-tools`  | `falcon-link` → `fredbot-tools`  |
+| Fredbot Vault  | `@fdsouvenir/falcon-vault` → `@fdsouvenir/fredbot-vault` | `falcon-vault` → `fredbot-vault` |
+| Fredbot Work   | `@fdsouvenir/falcon-work` → `@fdsouvenir/fredbot-work`   | `falcon-work` → `fredbot-work`   |
+| Fredbot Config | `@fdsouvenir/fredbot-config` (unchanged)                 | `fredbot-config` (unchanged)     |
 
-The target repository is `fdsholdings/fredbot-suite`. The administrator must rename
-`fdsholdings/falcon-suite` after review and before a release uses the new source provenance.
-This PR prepares URLs but does not perform the GitHub rename. GitHub redirects existing issue
-and commit links after the rename. Refresh checkout remotes after the administrator completes it.
+The earlier Agents name was a proposal, not an installed package. The private root workspace is `fredbot-suite`. The Tools release selector is still `link`, not a plugin or registry name. The installer session action remains `install` on the **new** plugin ID. Update saved Tools page links to page ID `tools`. Callback Worker protocol 1, routes, bindings, Office IDs, tokens and CLI provider IDs have not changed. Stripe Link is a separate service.
 
-The root workspace is private, so renaming it does not publish a new npm package. Component npm
-names are unchanged. The root lockfile names match the root manifest.
+| Old automation call    | New call                 |
+| ---------------------- | ------------------------ |
+| `falcon_link_accounts` | `fredbot_tools_accounts` |
+| `falcon_link_status`   | `fredbot_tools_status`   |
+| `falcon_vault`         | `fredbot_vault`          |
+| `falcon_work`          | `fredbot_work`           |
+| `falcon_work_ask`      | `fredbot_work_ask`       |
+| `falcon_work_finding`  | `fredbot_work_finding`   |
+| `falcon_work_job`      | `fredbot_work_job`       |
+| `falcon_work_plan`     | `fredbot_work_plan`      |
+| `falcon_work_read`     | `fredbot_work_read`      |
+| `falcon_work_task`     | `fredbot_work_task`      |
 
-## Release naming audit
+`fredbot_work_goal` is new, not an alias. Manifests declare the legacy plugin IDs and tool contracts for discovery and policy. Fresh installs expose Fredbot tool names only. On upgrades the legacy directory enables aliases, or the migrated entry's `config.legacyTools: true` enables them without a directory. Set it to `false` to rehearse retirement. Old names call the same validated factories, not another plugin, service, hook or database. Apply policy changes to **both** tool names while aliases are enabled. Do not invoke both for the same job.
 
-`scripts/stage.mjs` records `fdsholdings/fredbot-suite` as the source repository. It continues
-staging each component under `.stage/<plugin-id>` and using the existing component listing
-and `preview`/`latest` tags. None of those tags embeds the suite name; changing them here
-would break compatibility. No publish command is run for this issue.
+### State and Vault ownership
 
-## Remaining Falcon references
+- Use the existing `<state>/falcon-link/`, `falcon-vault/` and `falcon-work/` directories in place. New installations use `fredbot-tools/`, `fredbot-vault/` and `fredbot-work/`. Never merge trees. Two directories for one component, links instead of directories, retired separate preview stores or unknown schemas require manual reconciliation before startup.
+- Retain Tools' whole directory, including account IDs, CLI files, install receipts and `provision.json`. Preserve external CLI homes, paths, callback files, and the original keyring environment. CLI-specific keys win, then `FREDBOT_TOOLS_KEYRING_PASSWORD`, then the existing `FALCON_LINK_KEYRING_PASSWORD`. Do not introduce a different fallback key or re-run provisioning just to rename a plugin.
+- Work opens the released schema 100 and adds goal tables (101). Older schemas 1/2 must **not** be started as an empty database. Keep unsupported installations on their previous build pending a separate conversion. Never point older code at the upgraded file.
+- Vault and the separate resolver share one `vault.lock` and `audit.db` in the selected directory. Keep `<state>/passwords.kdbx` and `<state>/vault.key` together at the root. The executable remains `bin/resolve-secrets.mjs`; there is no separate branded system CLI.
+- **A plugin alias is insufficient for SecretRefs.** OpenClaw looks up `secrets.providers.<alias>.pluginIntegration.pluginId` exactly. Change it and `integrationId` from `falcon-vault` to `fredbot-vault` before startup. Both integration IDs are declared for this release, but the owner must be the installed ID. Keep every provider alias (including custom aliases), `secrets.defaults.exec`, and existing path/UUID SecretRefs. The candidate also adds the `fredbot-vault` provider for new references. Do not overwrite an unrelated provider or guess between different configurations.
 
-The issue's repository-wide zero-Falcon check is a final-rollout target. It cannot be met in
-suite-only #56 while preserving the scope of #57–61 and existing runtime contracts.
+Example after migration: an existing `{ "source":"exec", "provider":"company", "id":"Services/Example" }` still uses `company`. New references prefer `fredbot-vault`.
 
-Use `git grep -in falcon` to audit all tracked occurrences. The remaining categories are:
+```json
+{
+	"secrets": {
+		"providers": {
+			"company": {
+				"source": "exec",
+				"pluginIntegration": { "pluginId": "fredbot-vault", "integrationId": "fredbot-vault" }
+			},
+			"fredbot-vault": {
+				"source": "exec",
+				"pluginIntegration": { "pluginId": "fredbot-vault", "integrationId": "fredbot-vault" }
+			}
+		}
+	}
+}
+```
 
-- `packages/{link,vault,work}/`: existing product labels and docs (#57–59); package/plugin/tool
-  IDs, exports, tests, schema/state paths, integration namespaces and configuration (#61).
-- `workers/link-callback/`: deployed Worker identity, environment/configuration names and related
-  tests; keep these stable pending the Tools and migration changes (#57, #61).
-- `scripts/stage.mjs`: existing component release identities, pending #57–61.
-- `package-lock.json`: existing component names and dependencies, pending #57–61.
-- `.agents/skills/`, `.stitch/`, `docs/` and package READMEs: component instructions, existing
-  design exports/specifications and historical rollout details; update component branding in
-  #57–60 while retaining useful history and compatibility notes.
-- Root `README.md` and this document: intentional old-name mapping, current install commands,
-  compatibility instructions and the pending GitHub administrative rename.
+## Offline upgrade
 
-The planned Config component is not present in this checkout; #60 owns its implementation.
+1. **Inventory and freeze.** Rehearse on a disposable copy with synthetic credentials first. Record the OpenClaw build, channel, versions, installer source, digests, install paths, enabled states, plugin policies, tool restrictions, hooks and provider aliases. Use `openclaw plugins inspect --all --json` privately. Stop the Gateway and workers that write these stores. Pause scheduled work, sign-ins and external edits.
+2. **Back up and test restore.** Keep an encrypted, access-controlled, consistent copy of configuration and includes, machine-state plugin index, installed artifacts, external CLI and keyring state, callback provisioning, every data tree, SQLite sidecars, KDBX and key. Preserve permissions and ownership. Never put snapshots or command output in Git, a ticket or a transcript.
+3. **Preflight an offline copy** using Node 24.16+. The first command writes no candidate. The second writes a **new** owner-only file, never overwriting the original. It can contain credentials. Supply `--config /absolute/path.json` for a nonstandard config location.
+
+   ```sh
+   node scripts/migrate.mjs --state /private/offline-copy
+   node scripts/migrate.mjs --state /private/offline-copy --output /private/candidate.json
+   ```
+
+   Strict single-file JSON only. Review JSON5, includes, old explicit load paths, specialized policies and malformed state separately; do not flatten or discard them. On OpenClaw 2026.12.24 the SQLite machine index, **not** authored `plugins.installs`, owns install records. If retired records are present, first review the host's supported doctor import on a copy, verify the records survived, then repeat preflight. The script does not edit the index or forge an artifact digest.
+
+4. **Review the private diff.** Confirm one entry per component, unchanged disabled states, hook decisions, settings and unrelated values. Check `plugins.allow`, `plugins.deny`, slots, tool policy including wildcard matches, agent/provider/sender restrictions and `tools.gatewayPolicy.actions`. Compare effective access for each role; stop on any unexpected access. Review configuration outside this file separately, including automation-specific allowlists. Do not change arbitrary prompt text or SecretRefs by global replacement.
+5. **Replace, do not overlay.** With the Gateway stopped, use the supported installer in an isolated maintenance environment to replace each old package with the approved, verified version and same channel. Keep the previous artifact and install record in the rollback snapshot. Use the host's installation records for the new artifacts, not a stale legacy path or checksum. An actual installed old ID takes precedence over its alias. Verify that only one generation is discoverable, including explicit load paths. Merge the reviewed settings into the installation's config without losing unrelated installer changes. Check the resolver and parent plugin directories are not writable by group or others. Do not start with old provider ownership or enable a previously disabled service.
+6. **Validate and restart.** Check configuration and install records before startup. On a controlled start verify single service ownership, existing Work items, account selection, permissions and callback protocol, and intact Vault history. Test a synthetic old and new call, an explicit denial, an existing SecretRef and a new UUID reference. Run `openclaw secrets audit --check --allow-exec` and `openclaw secrets reload` privately only after reviewing the configured executables. Check again after a full restart. Resume normal writes and schedules only after sign-off.
+
+## Rollback
+
+Stop writers and preserve a separate snapshot of any new changes. Restore the **whole matching pre-upgrade snapshot**, including the previous binaries, install index, original configuration and provider ownership, plugin stores and sidecars, KDBX, keyring and callback settings. A binary downgrade alone is unsafe. Never overlay two versions of a database or discard post-cutover writes; reconcile any such changes before resuming. Verify one old service per enabled product, old tool calls and denials, existing Work data, and a synthetic SecretRef before resuming traffic. If a credential changed outside this snapshot, reconcile it with the service owner; a local restore does not undo external actions.
+
+## Release gates
+
+- Run the [repository checks](../README.md#develop), including the synthetic upgrade/restart suite and offline package checks. CI uses the declared SDKs. Repeat migration tests against the release host SDK, for example `FREDBOT_TEST_OPENCLAW=/absolute/openclaw npm run test:migration`. Tests use built plugin entries and executable SecretRefs with a fixture registry, not a running Gateway. Require a separate disposable host rehearsal with the signed released artifacts, installer/index, UI, automations and full restore. Record versions and redacted pass/fail counts, **never values**.
+- Before publishing, an administrator must rename https://github.com/fdsholdings/falcon-suite to https://github.com/fdsholdings/fredbot-suite and check redirects, remotes and source provenance. Coordinate provisioning templates with https://github.com/fdsholdings/fredbot-backend and schedule each installation's migration and rollback window. Keep existing listings available for rollback. No release or rollout is implied by a passing PR.
+- Verify namespace ownership, available versions and previous submissions in ClawHub. Use the same listing for both channels: prereleases `X.Y.Z-preview.N` get `preview`; stable `X.Y.Z` gets `latest`. Keep Config's independent Agent Loop version. From a clean, pushed commit run `node scripts/stage.mjs <work|link|vault|config> <preview|production> <version>`. The default includes ClawHub's publish dry run; `--check` stops after local package checks. Only an approved release adds `--publish`. Verify the registry scan and reinstall before updating links or provisioning. A corrective production release needs a higher version.
+- Keep aliases for **one compatibility release**. Before removing them update stored prompts, skills, automations, integration presets, policy lists and external provisioners. Verify no legacy calls or integration IDs remain and rehearse `legacyTools: false`. Retain provider **aliases** referenced by any SecretRef. Legacy **storage selection and keyring access** must outlive tool aliases until separately backed up, migrated and verified. Review `git grep -in falcon` for compatibility constants, tests, historical records and old URLs; no old customer-facing brand should return.
+
+Tracking: https://github.com/fdsholdings/falcon-suite/issues/81 · https://github.com/fdsholdings/falcon-suite/issues/56 · https://github.com/fdsholdings/falcon-suite/issues/57 · https://github.com/fdsholdings/falcon-suite/issues/58 · https://github.com/fdsholdings/falcon-suite/issues/59 · https://github.com/fdsholdings/falcon-suite/issues/60 · https://github.com/fdsholdings/falcon-suite/issues/61

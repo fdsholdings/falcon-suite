@@ -66,7 +66,7 @@ if(!pending.length)fs.writeFileSync(path.join(dir,'oauth-manual-state-'+state+'.
 const u=new URL('https://accounts.google.com/o/oauth2/auth');u.search=new URLSearchParams({state,redirect_uri:a[a.indexOf('--redirect-uri')+1],include_granted_scopes:'true',scope:'openid email https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/gmail.readonly'}).toString();send({auth_url:u.href,state_reused:pending.length>0});
 }else if(a.includes('--step')){fs.writeFileSync(path.join(process.env.HOME,'identity'),a[2]);send({stored:true,email:a[2]});}
 else if(a.includes('list'))send({accounts:[{email:fs.readFileSync(path.join(process.env.HOME,'identity'),'utf8'),subject:'google-subject',valid:true,scopes:['recorded']}]});
-else if(a.includes('login')){if(!a.includes('--refresh-token-env')||process.env.FALCON_LINK_LOGIN_REFRESH!=='private-refresh-fixture')process.exit(9);send({saved:true});}
+else if(a.includes('login')){if(!a.includes('--refresh-token-env')||process.env.FREDBOT_TOOLS_LOGIN_REFRESH!=='private-refresh-fixture')process.exit(9);send({saved:true});}
 else if(a.includes('check'))send({verified:true,profile:a[a.indexOf('--account')+1],identity:{id:'microsoft-subject',mail:'ms@example.com'}});
 else process.exit(9);`,
 				{ mode: 0o700 }

@@ -1,12 +1,11 @@
+import type { Origin, Ticket } from '../store/goals.js';
+import { discover } from './discovery.js';
 import type { Work, TurnOutcome, ItemKind } from '../store/work.js';
 import { CLERK, type Actor, type Outcome } from '../store/types.js';
 import { segments } from './pieces.js';
 import {
 	RUBRIC_VERSION,
 	turnBatch,
-	answers as answersQ,
-	decides as decidesQ,
-	option as optionQ,
 	same as sameQ,
 	done as doneQ,
 	YES,
@@ -29,7 +28,13 @@ export type Turn = {
 	seq?: number;
 };
 
-export type Msg = { seq: number; role: 'user' | 'assistant'; text: string; at: string };
+export type Msg = {
+	source?: Origin;
+	seq: number;
+	role: 'user' | 'assistant';
+	text: string;
+	at: string;
+};
 
 export type Decisions = {
 	evaluate(
@@ -51,7 +56,12 @@ export type ClerkDeps = {
 	work: Work;
 	decisions?: () => Decisions | undefined;
 	/** One tool-free completion on the agent's own model. */
-	complete?: (agentId: string, system: string, message: string) => Promise<string>;
+	complete?: (
+		agentId: string,
+		system: string,
+		message: string,
+		signal?: AbortSignal
+	) => Promise<string>;
 	/** Sessions of an agent with activity, newest first. */
 	sessions: (agentId: string) => { sessionKey: string; sessionId?: string; updatedAt: number }[];
 	/** A session's visible messages (user and assistant text), in order. */
@@ -92,12 +102,46 @@ export class Clerk {
 	private readonly previous = new Map<string, { request: string | null; reply: string }>();
 	/** Outcomes per session since the last writer pass. */
 	private readonly outcomes = new Map<string, TurnOutcome[]>();
-	private readonly lastReply = new Map<string, string>();
 
 	constructor(private readonly d: ClerkDeps) {}
 
 	private get w() {
 		return this.d.work;
+	}
+
+	/** The scheduler provides exactly one live, attributed user turn. Never run
+	 * this over history, assistant responses or the activity writer's excerpts. */
+	async discoverTurn(
+		agentId: string,
+		session: string,
+		source: Origin,
+		request: string,
+		ticket: Ticket,
+		signal: AbortSignal,
+		stillCurrent: () => boolean
+	) {
+		if (signal.aborted || !this.w.goals.current(source, ticket) || !stillCurrent()) return;
+		const result = await discover(
+			this.d,
+			{ agentId, session, source, role: 'user', text: request },
+			signal
+		);
+		if (signal.aborted || !stillCurrent()) return;
+		if (result.kind === 'none') {
+			if (
+				result.reason === 'unavailable' ||
+				result.reason === 'invalid' ||
+				result.reason === 'over-limit'
+			) {
+				this.w.setMeta(
+					'goal_coverage',
+					'Partial coverage: a message could not be checked. Review it or add a goal directly.'
+				);
+				this.d.changed();
+			}
+			return;
+		}
+		if (this.w.goals.recordDiscovery(source, request, ticket, result)) this.d.changed();
 	}
 
 	private evaluate = async (batch: Batch, purpose: string, agentId?: string) => {
@@ -106,7 +150,7 @@ export class Clerk {
 		try {
 			const r = await decisions.evaluate(batch as never, {
 				...(agentId ? { agentId } : {}),
-				purpose: `falcon-work.${purpose}`,
+				purpose: `fredbot-work.${purpose}`,
 				rubricVersion: RUBRIC_VERSION,
 				timeoutMs: 20000,
 				signal: AbortSignal.timeout(25000)
@@ -222,7 +266,7 @@ export class Clerk {
 	/** End of a turn (spec §3.1): judge it, act on the answers, and mark the session if needed. */
 	async judgeTurn(turn: Turn): Promise<TurnActions | null> {
 		this.noteOutcomes(turn.session, turn.outcomes);
-		this.lastReply.set(turn.session, turn.reply);
+
 		const previous = this.previous.get(turn.session) ?? null;
 		this.previous.set(turn.session, { request: turn.request, reply: turn.reply });
 		if (!turn.reply.trim()) return null;
@@ -258,6 +302,12 @@ export class Clerk {
 			outcomes: turn.outcomes.length,
 			automationJob: automation ? this.w.jobForAutomation(automation) : null
 		});
+		// A writer or reply can propose completion, but it cannot be the evidence.
+		for (const c of [...actions.complete]) {
+			const task = this.w.views.task(c.slot.id);
+			if (!task || !(await this.confirmed(turn.agentId, task, turn.outcomes)))
+				actions.complete.splice(actions.complete.indexOf(c), 1);
+		}
 		this.apply(turn, actions);
 		this.mark(turn.agentId, turn.session, actions.writer);
 		this.d.logDecision?.({
@@ -379,92 +429,92 @@ export class Clerk {
 		if (changed) this.d.changed();
 	}
 
-	/** The person's message: record answers to what is open for them (spec §3.2). */
-	async checkAnswers(agentId: string, session: string, message: string, run: string) {
-		const open = this.w.views.needsYou().slice(0, 20);
-		if (!open.length || !message.trim()) return;
-		const keyed = open.map((n, i) => ({
-			...n,
-			slot: n.kind === 'question' ? `q${i + 1}` : `d${i + 1}`
-		}));
-		const questions: Batch['questions'] = {};
-		for (const n of keyed) {
-			if (n.kind === 'question') questions[`answers.${n.slot}`] = answersQ(n.slot);
-			else {
-				questions[`decides.${n.slot}`] = decidesQ(n.slot);
-				questions[`option.${n.slot}`] = optionQ(
-					n.slot,
-					Object.fromEntries((n.options ?? []).map((o) => [o.id, o.label]))
-				);
-			}
-		}
-		const decisions = this.d.decisions?.();
-		if (!decisions?.evaluate) return;
-		let raw: Record<string, any>;
-		try {
-			const r = await decisions.evaluate(
-				{
-					state: {
-						previous_reply: (this.lastReply.get(session) ?? '').slice(-2000),
-						message,
-						open: Object.fromEntries(
-							keyed.map((n) => [
-								n.slot,
-								n.kind === 'question'
-									? { prompt: n.prompt }
-									: { prompt: n.prompt, options: n.options, recommendation: n.recommendation }
-							])
-						)
-					},
-					questions
+	/** Require independent receipts and an affirmative match to the actual done-when.
+	 * Never send a proposed result as evidence for itself. */
+	private async confirmed(
+		agentId: string,
+		t: { title: string; done_when: string },
+		outcomes: TurnOutcome[]
+	) {
+		if (outcomes.some((o) => o.kind === 'message' && o.delivery !== 'confirmed')) return false;
+		const proof = outcomes.filter(
+			(o) => o.ref && (o.kind === 'commit' || o.delivery === 'confirmed')
+		);
+		if (!proof.length) return false;
+		if (
+			/\b(?:send|sent|deliver|delivered|message|email|notify)\b/i.test(t.done_when) &&
+			!proof.some((o) => o.delivery === 'confirmed')
+		)
+			return false;
+		const answer = await this.evaluate(
+			{
+				state: {
+					candidates: { c1: { title: t.title, done_when: t.done_when } },
+					outcomes: proof,
+					reply: ''
 				},
-				{
-					agentId,
-					purpose: 'falcon-work.message',
-					rubricVersion: RUBRIC_VERSION,
-					timeoutMs: 20000,
-					signal: AbortSignal.timeout(25000)
-				}
-			);
-			if (r.status !== 'ok') return;
-			raw = r.result.answers;
-		} catch {
+				questions: { done: doneQ('c1') }
+			},
+			'check-done',
+			agentId
+		);
+		return !!answer && (answer.done ?? 0) >= YES;
+	}
+
+	/** Chat resolutions are explicit and source-bound. A bare yes, a model score, or
+	 * the author of a different session cannot decide something for another person. */
+	checkAnswers(source: Origin, message: string) {
+		if (
+			!source.verified ||
+			source.audience !== 'owner-private' ||
+			!source.owner.startsWith('person:')
+		)
 			return;
-		}
-		const a = flatten(raw);
-		const person: Actor = { kind: 'human', id: this.w.owner };
-		let changed = false;
-		for (const n of keyed) {
-			if (n.kind === 'question' && (a[`answers.${n.slot}`] ?? 0) >= YES) {
-				const r = this.do(
-					'answer',
-					{
-						answer: clip(message, 12000),
+		const match = /^(answer|decide)\s+([a-f0-9-]{36})\s*:\s*(.+)$/i.exec(message.trim());
+		if (!match) return;
+		const [, command, id, body] = match;
+		const question = command.toLowerCase() === 'answer';
+		const n = this.w.views
+			.needsYou(source.owner)
+			.find(
+				(n) =>
+					n.id === id &&
+					n.session === source.session &&
+					n.since <= source.at &&
+					n.kind === (question ? 'question' : 'decision')
+			);
+		if (!n || (!question && !n.options?.some((o) => o.id === body))) return;
+		const ref = JSON.stringify([source.session, source.sessionId, source.message]);
+		const key = 'clerk-answer:' + source.message + ':' + n.id;
+		const r = this.do(
+			question ? 'answer' : 'decide',
+			question
+				? {
+						answer: body,
 						confidence: 'confirmed',
-						sources: [{ kind: 'session', ref: session, label: 'Answered in chat' }]
-					},
-					n.id,
-					`clerk-answer:${run}:${n.id}`,
-					person
+						sources: [{ kind: 'session', ref, label: 'Answered in chat' }]
+					}
+				: { option: body, rationale: 'Decided in chat: ' + ref },
+			id,
+			key,
+			{ kind: 'human', id: source.owner }
+		);
+		if (r.outcome.startsWith('committed')) this.d.changed();
+	}
+
+	/** Process the exact source before any writer truncation, even when no reply followed. */
+	private capture(msgs: Msg[]) {
+		for (const m of msgs) {
+			if (m.role !== 'user' || !m.text.trim()) continue;
+			if (!m.source || m.text.length > 2000) {
+				this.w.setMeta(
+					'goal_coverage',
+					'Partial history: some turns lacked verified attribution or exceeded the capture limit.'
 				);
-				changed ||= r.outcome !== 'rejected';
+				continue;
 			}
-			if (n.kind === 'decision' && (a[`decides.${n.slot}`] ?? 0) >= YES) {
-				const choice = raw[`option.${n.slot}`];
-				const opt = choice?.choice as string | undefined;
-				if (opt && (choice?.probabilities?.[opt] ?? 0) >= YES) {
-					const r = this.do(
-						'decide',
-						{ option: opt, rationale: `Decided in chat: ${clip(message, 1900)}` },
-						n.id,
-						`clerk-decide:${run}:${n.id}`,
-						person
-					);
-					changed ||= r.outcome !== 'rejected';
-				}
-			}
+			if (this.w.goals.capture(m.source, m.text.trim()).changed) this.d.changed();
 		}
-		if (changed) this.d.changed();
 	}
 
 	/** The open record the writer sees: candidates plus everything open, compactly. */
@@ -541,7 +591,7 @@ export class Clerk {
 		const cp = this.checkpoint(session);
 		const reasons: string[] = cp?.marked ? JSON.parse(cp.marked) : [];
 		if (!reasons.length && !force) return null;
-		if (!this.d.complete) return null;
+
 		let msgs: Msg[];
 		try {
 			msgs = await this.d.read(agentId, session);
@@ -550,60 +600,88 @@ export class Clerk {
 			return this.failed(session);
 		}
 		const from = cp?.last_seq ?? 0;
-		const delta = msgs.filter((m) => m.seq > from && m.text.trim());
+		const delta = msgs.filter((m) => m.seq > from && m.text.trim()).sort((a, b) => a.seq - b.seq);
+		this.capture(delta);
+		if (!this.d.complete) return null;
 		if (!delta.length) {
 			this.done(session, agentId, from);
 			return 0;
 		}
-		// Most recent first, within a budget, then back in order.
-		const conversation: { role: string; text: string }[] = [];
-		let size = 0;
-		for (let i = delta.length - 1; i >= 0 && size < MAX_CONVERSATION_CHARS; i--) {
-			const text = clip(delta[i].text, 6000);
-			size += text.length;
-			conversation.unshift({ role: delta[i].role === 'user' ? 'person' : 'agent', text });
+		let total = 0;
+		const observed = this.outcomes.get(session) ?? [];
+		for (let start = 0; start < delta.length;) {
+			const conversation: { role: string; text: string }[] = [];
+			let size = 0;
+			while (start < delta.length) {
+				const msg = delta[start];
+				if (msg.text.length > MAX_CONVERSATION_CHARS) {
+					this.w.setMeta(
+						'goal_coverage',
+						'Partial history: an oversized message stopped a writer pass. Review its source.'
+					);
+					return this.failed(session);
+				}
+				if (size + msg.text.length > MAX_CONVERSATION_CHARS) break;
+				size += msg.text.length;
+				conversation.push({ role: msg.role === 'user' ? 'person' : 'agent', text: msg.text });
+				start++;
+			}
+			const last = delta[start - 1];
+			// Outcomes are not timestamped by transcript sequence. Never borrow a later
+			// receipt for a previous chunk, or silently discard a failed delivery.
+			const outcomes = start === delta.length ? observed : [];
+			const automation = automationOf(session);
+			const input = {
+				names: this.names(agentId, session),
+				reasons: reasons.length ? reasons : ['sweep'],
+				record: this.recordFor(session),
+				open_questions: this.w.views
+					.needsYou()
+					.filter((n) => n.kind === 'question')
+					.map((n) => ({ id: n.id, prompt: clip(n.prompt, 600) })),
+				conversation,
+				outcomes: outcomes.map((o) => `${o.kind}: ${o.label}`).slice(-50),
+				automation_job: automation ? this.w.jobForAutomation(automation) : null
+			};
+			let text: string;
+			try {
+				text = await this.d.complete(agentId, WRITER_SYSTEM, writerPrompt(input));
+			} catch (error) {
+				this.d.log(`clerk: writer failed for ${session}: ${(error as Error).message}`);
+				return this.failed(session);
+			}
+			const edits = parseEdits(text);
+			if (!edits.length && !/"edits"\s*:\s*\[\s*\]/.test(text)) {
+				this.w.setMeta(
+					'goal_coverage',
+					'Partial history: a writer response could not be verified. A retry is pending.'
+				);
+				return this.failed(session);
+			}
+			const lastAt = last.at;
+			const applied = await this.applyEdits(
+				agentId,
+				session,
+				edits,
+				last.seq,
+				outcomes,
+				Number.isNaN(Date.parse(lastAt)) ? undefined : new Date(lastAt).toISOString()
+			);
+			total += applied;
+			this.done(session, agentId, last.seq);
+			if (start < delta.length) this.mark(agentId, session, ['more transcript']);
+			this.d.logDecision?.({
+				at: this.w.now(),
+				event: 'writer',
+				session,
+				reasons: input.reasons,
+				edits: edits.length,
+				applied
+			});
+			if (applied) this.d.changed();
 		}
-		const automation = automationOf(session);
-		const input = {
-			names: this.names(agentId, session),
-			reasons: reasons.length ? reasons : ['sweep'],
-			record: this.recordFor(session),
-			open_questions: this.w.views
-				.needsYou()
-				.filter((n) => n.kind === 'question')
-				.map((n) => ({ id: n.id, prompt: clip(n.prompt, 600) })),
-			conversation,
-			outcomes: (this.outcomes.get(session) ?? []).map((o) => `${o.kind}: ${o.label}`).slice(-50),
-			automation_job: automation ? this.w.jobForAutomation(automation) : null
-		};
-		let text: string;
-		try {
-			text = await this.d.complete(agentId, WRITER_SYSTEM, writerPrompt(input));
-		} catch (error) {
-			this.d.log(`clerk: writer failed for ${session}: ${(error as Error).message}`);
-			return this.failed(session);
-		}
-		const edits = parseEdits(text);
-		const lastAt = delta[delta.length - 1].at;
-		const applied = await this.applyEdits(
-			agentId,
-			session,
-			edits,
-			delta[delta.length - 1].seq,
-			Number.isNaN(Date.parse(lastAt)) ? undefined : new Date(lastAt).toISOString()
-		);
-		this.outcomes.delete(session);
-		this.done(session, agentId, delta[delta.length - 1].seq);
-		this.d.logDecision?.({
-			at: this.w.now(),
-			event: 'writer',
-			session,
-			reasons: input.reasons,
-			edits: edits.length,
-			applied
-		});
-		if (applied) this.d.changed();
-		return applied;
+		if (this.outcomes.get(session) === observed) this.outcomes.delete(session);
+		return total;
 	}
 
 	private failed(session: string): null {
@@ -637,6 +715,7 @@ export class Clerk {
 		session: string,
 		edits: Edit[],
 		seq: number,
+		outcomes: TurnOutcome[],
 		/** When the conversation stretch happened: history lines carry that time, not now. */
 		at?: string
 	): Promise<number> {
@@ -780,7 +859,7 @@ export class Clerk {
 							...(resolve(e.project) ? { project: resolve(e.project) } : {}),
 							...(e.milestone ? { milestone: e.milestone } : {}),
 							...(resolve(e.job) ? { job: resolve(e.job) } : {}),
-							reason: 'Filed by Falcon Work'
+							reason: 'Filed by Fredbot Work'
 						},
 						resolve(e.task),
 						ik(`attach:${e.task}`)
@@ -809,28 +888,15 @@ export class Clerk {
 					seenEdits.add(`complete:${id}`);
 					const t = this.w.views.task(id);
 					if (!t || t.status === 'completed') break;
-					// Check the claim against the done-when before completing.
-					const a = await this.evaluate(
-						{
-							state: {
-								candidates: { c1: { title: t.title, done_when: t.done_when } },
-								reply: e.result,
-								outcomes: []
-							},
-							questions: { done: doneQ('c1') }
-						},
-						'check-done',
-						agentId
-					);
-					if (a && (a.done ?? 0) < YES) {
-						this.d.log(`clerk: completion of ${id} not confirmed (${(a.done ?? 0).toFixed(2)})`);
-						break;
-					}
+					if (!(await this.confirmed(agentId, t, outcomes))) break;
 					r = this.do(
 						'complete',
 						{
 							content: clip(e.result, 12000),
-							sources: [{ kind: 'session', ref: session, label: 'Reported in the conversation' }]
+							sources: outcomes
+								.filter((o) => o.ref)
+								.slice(0, 20)
+								.map((o) => ({ kind: o.kind, ref: o.ref, label: o.label }))
 						},
 						id,
 						ik(`complete:${id}`)
@@ -852,14 +918,7 @@ export class Clerk {
 						ik(`wait:${e.task}`)
 					);
 					break;
-				case 'achieve_milestone':
-					r = this.do(
-						'achieve_milestone',
-						{ basis: clip(e.basis, 12000), sources: [{ kind: 'session', ref: session }] },
-						e.milestone,
-						ik(`ms:${e.milestone}`)
-					);
-					break;
+				// A writer can describe a milestone but not verify success on the owner's behalf.
 				case 'raise_question': {
 					const about = resolve(e.about);
 					const kind = kindOf(e.about);
@@ -877,27 +936,6 @@ export class Clerk {
 					);
 					break;
 				}
-				case 'withdraw_question':
-					r = this.do(
-						'withdraw_question',
-						{ reason: clip(e.reason, 1000) },
-						e.question,
-						ik(`wq:${e.question}`)
-					);
-					break;
-				case 'record_answer':
-					r = this.do(
-						'answer',
-						{
-							answer: clip(e.answer, 12000),
-							confidence: 'confirmed',
-							sources: [{ kind: 'session', ref: session, label: 'Answered in chat' }]
-						},
-						e.question,
-						ik(`ans:${e.question}`),
-						{ kind: 'human', id: this.w.owner }
-					);
-					break;
 				case 'finding': {
 					const about = resolve(e.about);
 					const kind = kindOf(e.about);
@@ -955,13 +993,13 @@ export class Clerk {
 				}
 				j++;
 			}
-			if (reply) out.push({ request: msgs[i].text, reply, seq, at: msgs[i].at });
+			out.push({ request: msgs[i].text, reply, seq, at: msgs[i].at });
 		}
 		return out;
 	}
 
 	/**
-	 * Catch-up (spec §8): read every session with activity in the window, newest first; judge its
+	 * Catch-up (spec §8): read every session with activity in the window, oldest activity first; judge its
 	 * recent turns and run the writer where needed. Resumes from checkpoints after a restart.
 	 */
 	async catchUp(days = 14, turnsPerSession = 30, signal?: AbortSignal) {
@@ -972,7 +1010,7 @@ export class Clerk {
 			for (const s of this.d.sessions(agentId))
 				if (s.updatedAt >= since && !/:heartbeat|:hook:/.test(s.sessionKey))
 					queue.push({ agentId, ...s });
-		queue.sort((a, b) => b.updatedAt - a.updatedAt);
+		queue.sort((a, b) => a.updatedAt - b.updatedAt);
 		const progress = { read: 0, total: queue.length, done: false, started_at: this.w.now() };
 		this.w.setMeta('catchup', JSON.stringify(progress));
 		this.d.changed();
@@ -982,21 +1020,26 @@ export class Clerk {
 			const cp = this.checkpoint(s.sessionKey);
 			try {
 				const msgs = await this.d.read(s.agentId, s.sessionKey, s.sessionId);
-				const fresh = Clerk.turns(msgs.filter((m) => m.seq > (cp?.last_seq ?? 0))).slice(
-					-turnsPerSession
-				);
-				for (const t of fresh) {
-					if (signal?.aborted) return;
-					await this.judgeTurn({
-						agentId: s.agentId,
-						session: s.sessionKey,
-						run: `catchup:${s.sessionKey}:${t.seq}`,
-						request: t.request,
-						reply: t.reply,
-						outcomes: [],
-						at: new Date(t.at).toISOString(),
-						seq: t.seq
-					});
+				const unread = msgs
+					.filter((m) => m.seq > (cp?.last_seq ?? 0))
+					.sort((a, b) => a.seq - b.seq);
+				this.capture(unread);
+				const fresh = Clerk.turns(unread);
+				const chunk = Math.max(1, turnsPerSession);
+				for (let offset = 0; offset < fresh.length; offset += chunk) {
+					for (const t of fresh.slice(offset, offset + chunk)) {
+						if (signal?.aborted) return;
+						await this.judgeTurn({
+							agentId: s.agentId,
+							session: s.sessionKey,
+							run: `catchup:${s.sessionKey}:${t.seq}`,
+							request: t.request,
+							reply: t.reply,
+							outcomes: [],
+							at: new Date(t.at).toISOString(),
+							seq: t.seq
+						});
+					}
 				}
 				if (fresh.length && (await this.writerPass(s.agentId, s.sessionKey, true)) === null)
 					failed++;
@@ -1011,7 +1054,11 @@ export class Clerk {
 		// Sessions that failed are tried again at the next start; finished ones are not re-read.
 		if (failed) {
 			this.d.log(`clerk: catch-up left ${failed} session(s) for the next start`);
-			this.w.setMeta('catchup', JSON.stringify({ ...progress, done: false, failed }));
+			this.w.setMeta(
+				'catchup',
+				JSON.stringify({ ...progress, read: progress.read - failed, done: false, failed })
+			);
+			this.d.changed();
 			return;
 		}
 		progress.done = true;

@@ -23,7 +23,7 @@ const ui: ProviderUi = {
 	baseline: ['openid', 'email', `${AUTH}userinfo.email`],
 	permissions: 'provider',
 	consent_note:
-		"Link asks Google for read-only access to your Google Health data. Google's page lets you choose which kinds of data to allow.",
+		"Fredbot Tools asks Google for read-only access to your Google Health data. Google's page lets you choose which kinds of data to allow.",
 	connect: 'Sign in with Google',
 	revoke: () => ({
 		lead: '',

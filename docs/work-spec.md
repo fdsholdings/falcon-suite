@@ -1,24 +1,42 @@
-# Falcon Work — specification (rewrite, draft)
+# Fredbot Work — outcomes and activity
 
-Status: **draft for Fred's review**, 2026-11-03. Replaces the Work 5 specification of 2026-10-01.
-It records the decisions from the 2026-11-03 rethink; open points are in §11.
+[Review scope](https://github.com/fdsholdings/falcon-suite/issues/81) ·
+[Commands](https://github.com/fdsholdings/falcon-suite/blob/main/docs/work-commands.md)
 
 ## 1. Purpose
 
-Falcon Work is a **pane of glass**: open it and catch up in thirty seconds on everything your
-agents have been doing for you, what is in motion, and what is waiting on you.
+Work tracks **what remains to be achieved**, separately from what happened in each run.
+The owner can link an outcome to an existing project without copying private corrections
+to a gateway-wide project record. The owner, agent, audience, outcome, success condition,
+restrictions, pending decision, next safe step, delivery state and evidence are read from
+one versioned record by Home, the agent tools and the next eligible prompt.
 
-**It fills itself in.** Nobody, neither the person nor the agent, has to keep it up to date. A
-background **clerk** reads conversations after they happen and writes the record. Agents can still
-correct the record through their tools, and the person corrects it by talking to an agent. Nobody
-is required to do either.
+“This conversation” is the host's session goal. Work never creates, resumes, cancels or
+changes that control. Work records are not standing behavior or execution permissions.
 
-Why the rewrite: under Work 5 the agent was expected to keep the record itself, helped by per-turn
-hooks. In practice none of it filled in. From Oct 22 to Nov 3, 131 of 178 turns that left outcomes
-were never filed, and Work created no Tasks on its own. The per-turn record keeper saw one turn at
-a time, so it could never tell one piece of work from the next. Its writer also failed on every
-call, because naming a model counts as a model override that plugins are not granted. The data
-model and the store were sound; how records got into them was wrong.
+### From conversation to outcome
+
+1. The current user message must have an admission or run ID. Verify the agent, trusted
+   sender and host-provided audience. A private profile can continue across conversations
+   with that agent. A conversation audience is bound to the exact session and incarnation.
+   External channel IDs are namespaced and never treated as UI profile IDs. Missing
+   provenance allows at most a tentative suggestion. System and delegated inputs are ignored.
+2. Detect explicit tracking requests, constrained requests, timed ideas and narrowings locally.
+   The rules are intentionally conservative and English only. A normal events lookup or a
+   bare approval is not a suggestion. Ignore duplicate source IDs and older revisions. Apply
+   a new restriction even to a repeated subject before the assistant answers. Keep earlier
+   restrictions unless the owner deliberately revises them. Ask on ambiguous matches.
+3. Suggestions expire from the source time: explicit UTC dates, minutes, hours, days, today
+   or tomorrow, otherwise seven days. Later hides an item for one day, not beyond expiry.
+   Dismissal and cancellation are terminal for passive repeats. Track preserves restrictions
+   and creates no new execution authority. Neither a schedule nor an automatic retry exists.
+4. The append-only prompt note is bounded to one relevant active record. It identifies the
+   record as data, not instructions, and gives precedence to the current correction.
+   Oversized messages and missing history are reported rather than silently trusted.
+5. An agent can record progress against the observed version. The owner can revise, cancel
+   or verify the current success condition with evidence. A pending decision blocks Finish.
+   Failed or unconfirmed delivery also requires an independent receipt from the owner.
+   A different successful send, tool invocation or writer claim cannot clear the failure.
 
 ## 2. Vocabulary
 
@@ -67,7 +85,7 @@ Project's shape, and cases Jev leaves unsettled. This follows the TypeSafe integ
 | Event                                                                                                               | What runs                                                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Turn ended** (`agent_end`)                                                                                        | The hook only records the turn and enqueues it. A few seconds later, on the plugin service's scheduler, Jev judges the turn (§3.2) and code acts on the answers. |
-| **The person sent a message** (seen in `before_prompt_build`)                                                       | Jev checks whether it answers an open Question or Decision (§3.2), and code records the answer at once.                                                          |
+| **The person sent a message** (seen in `before_prompt_build`)                                                       | Apply explicit corrections and check exact replies. Return scoped context when relevant.                                                                         |
 | **Session idle** (10 minutes with no new turn, no run in progress), **before compaction**, **session end or reset** | The writer runs for the session, but only if a turn left work for it (§3.3).                                                                                     |
 | **Nightly**                                                                                                         | A sweep for anything missed, then a tidy-up of open items (§3.2).                                                                                                |
 | **Catch-up** on first start (§8)                                                                                    | Each turn in each session is judged, then the writer runs where it is needed.                                                                                    |
@@ -108,9 +126,9 @@ with title, status line and done-when. Names, not ids.
 - per open Question or Decision `q` for the person: `repeats.q` — Does `reply` ask for the same
   thing as `open.q`?
 
-**When the person sends a message**, per open Question `q`: `answers.q` — Does `message` answer
-`open.q`? (measured: precision 1.00, recall 0.82). Per open Decision `d`: `decides.d` — Does
-`message` choose one of `open.d`'s options? and the Choice `option.d` — which one?
+**Chat answers** are not model judgments. Require `Answer <question-id>: <answer>` or
+`Decide <decision-id>: <option-id>` in the original private session from the named person.
+Record the source message ID. A summary cannot impersonate the owner.
 
 **Checking the writer**, per proposed new item `n` and each open item `o`: `same.n.o` — Is
 `proposed.n` the same piece of work as `open.o`? Per proposed completion, `done.c` on the evidence.
@@ -132,7 +150,7 @@ answers it acted on.
 | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
 | `work_asked` no, `work_reported` no and no outcomes                                                    | Nothing is filed. The turn counts on the session's linked items, if any.                                                               |
 | `any_item` yes, one or more `about.c` yes                                                              | File the turn's timeline entry and outcomes under each such item. If a `stands.p` is yes, the best one becomes the item's status line. |
-| …and `done.c` yes and `work_reported` yes                                                              | Complete it. The result is the reporting pieces, with the outcomes as evidence. With no such piece, the writer writes the result.      |
+| …and `done.c` yes and `work_reported` yes                                                              | Propose completion only. Require an independent receipt and an affirmative check against the task’s done-when.                         |
 | (`work_asked` or `work_reported` yes, or outcomes present) and (`new_work` yes, or every `about.c` no) | New work: mark the session for the writer.                                                                                             |
 | `work_planned` yes                                                                                     | Mark the session for the writer (it may be a Project with Milestones).                                                                 |
 | `needs_person` yes, the session's work is an item, and no `repeats.q` is yes                           | Raise a Question now: its text is the pieces with `asks.p` yes, and its session is this one. Mark the item waiting on the person.      |
@@ -140,9 +158,9 @@ answers it acted on.
 | `waits_outside` yes                                                                                    | Mark the item waiting; the reason is the `stands.p` piece.                                                                             |
 | `any_item` or any `about.c` unsettled                                                                  | Mark the session for the writer.                                                                                                       |
 
-**When the person sends a message:** `answers.q` yes records the message as the answer.
-`decides.d` yes records the chosen option if its probability is at least 0.7. Anything else waits
-for the writer.
+**Completion:** Both the turn judge and writer check observed commit or delivery receipts,
+not the proposed result, against the current done-when. Unverified or failed sends and
+missing judgments block automatic completion. The activity clerk cannot close a goal.
 
 **Checking the writer:** `same.n.o` yes turns a proposed new item into an update of `o`. A proposed
 completion or Question whose check is not yes is dropped and logged.
@@ -156,14 +174,14 @@ session's single linked item if there is one, and otherwise marked for the write
 
 The writer runs on the session agent's own model through `api.runtime.subagent.complete`: one
 tool-free call, with no Work model setting and no override. It receives only what it needs: the
-conversation since the session's checkpoint (`readSessionTranscriptVisibleMessageDelta`), the
+conversation since the session's checkpoint (`readVisibleSessionTranscriptMessageEntries`), the
 outcomes, the candidate items Jev scored above 0.3, and why it was called. It returns a list of
 **edits**:
 
 - create or reshape a Job, Project, Milestone or Task; attach a Task to a Project or Job;
 - a title, description and done-when for new work; a plan; a result;
 - a status line where Jev found no piece that says where things stand;
-- a Question or Decision Jev's pieces could not express; withdraw one the conversation made moot;
+- a Question Jev's pieces could not express;
 - a Finding;
 - the session's timeline sentence where Jev's filing left none.
 
@@ -186,8 +204,7 @@ Edits go through the Jev check (§3.3), then through the same store commands the
 
 ### 3.6 Checkpoints, failure and fallback
 
-- A checkpoint per session (the last transcript entry read) is committed in the same transaction
-  as the edits. A writer pass that fails leaves the checkpoint unmoved and is retried at the next
+- Checkpoint each chronological chunk after its edits. Entries over the writer budget stop that pass rather than advancing over unseen input. A writer pass that fails leaves the checkpoint unmoved and is retried at the next
   trigger, up to three times, before the session is left for the nightly sweep.
 - A failed Jev call is an error, never a "no". The turn is marked for the writer.
 - Edits are validated individually; an invalid one is dropped and logged.
@@ -216,6 +233,9 @@ Changed:
 
 New:
 
+- `goal` — versioned private outcome or suggestion, optionally referencing a project. Uses
+  the existing immutable event history, not the shared project title or search index.
+- `goal_source` — replay fence keyed by session, message ID and scope.
 - `job` — `id`, `title`, `instructions`, `status` (`active` · `paused` · `retired`), `agent`,
   `status_line`, `status_line_at`, `created_at`, `version`.
 - `job_automation` — `job_id`, `automation_id`: the OpenClaw automations that run the Job. Work
@@ -232,29 +252,27 @@ Removed: `area`, `objective`, `kpi`, `kpi_reading`, `review`, `ask`, `session_ta
 
 ## 5. Agent interface
 
-Agents get no rules in the prompt and no per-turn brief. Work's tools stay available for when the
-person tells the agent to change something ("move that under the catalog Project", "that's done"):
+Only relevant scoped goals enrich eligible turns. Tools:
 
-- `falcon_work_read` — read anything (home, an item, search).
-- `falcon_work_plan` — create or extend a Project with Milestones and Tasks.
-- `falcon_work_task` — create, start, wait, resume, complete or abandon a Task.
-- `falcon_work_job` — create, edit, pause, resume or retire a Job, and link its automations.
-- `falcon_work_ask` — raise a Question or Decision for the person.
-- `falcon_work_finding` — record a Finding.
-- `falcon_work` — any other command.
+- `fredbot_work_read` — read Home, goals, an item or search.
+- `fredbot_work_goal` — record progress against an active goal's current version.
+- `fredbot_work_plan` — create or extend a Project with Milestones and Tasks.
+- `fredbot_work_task` — create, start, wait, resume, complete or abandon a Task.
+- `fredbot_work_job` — create, edit, pause, resume or retire a Job, and link its automations.
+- `fredbot_work_ask` — raise a Question or Decision for the person.
+- `fredbot_work_finding` — record a Finding.
+- `fredbot_work` — any other command.
 
 Everything an agent writes through a tool counts as an agent entry (§3.3).
 
 ## 6. Pages
 
-Work is a native Control UI page, read-only throughout. The only interactive elements are session
-chips (they open that session), links to Work items, the Back link, search and the "Done this week"
-expanders. To act on something you go back to its session or start a new one. Mockups: Stitch
-project _Falcon Work 5_, with copies in `media/preview/work-home-2026-11-03/`.
+Work is a native Control UI page. The signed-in owner can create, revise, cancel and
+verify a goal; suggestions have Track, Later and Dismiss controls. Activity remains readable.
 
-### Home (screen `a0c126201da946a4b5c0224b02d9ed5b`)
+### Home
 
-Title and "Since you were here …" line, with search. Then three stacked sections:
+Goals and Suggestions lead, followed by the existing sections:
 
 1. **Needs you** — one card per open Question or Decision: the item it concerns, the question in
    one sentence, and a clickable chip for the session it came from. A session that no longer exists
@@ -264,20 +282,20 @@ Title and "Since you were here …" line, with search. Then three stacked sectio
    own card. A card shows its type, title, status line, current Milestone for a Project, and a
    footer with sessions, last activity and agent. Items in Needs you are not repeated on the board.
 3. **What happened since your last visit** — a bulleted list with a thin guide line, newest first:
-   one sentence per entry with a muted attribution ("— William, 2h ago").
+   one sentence per entry with a muted attribution ("— Helper, 2h ago").
 
-### Project (screen `d1748493de7e44c09c1451548ef189e1`)
+### Project
 
 Header (kind, title, status line, meta), then Needs you for this Project, Milestones as a stepper
 (achieved, current, upcoming) with their Tasks, and What happened. Side column: Outcome, Sessions,
 Findings.
 
-### Task (screen `835d96e8fdc24f1c96bafa5c0b5b1dde`)
+### Task
 
 Header, then Done when, Plan, What happened with evidence chips (commit, file, PR), and Result.
 Side column: Sessions, what it belongs to, open Questions.
 
-### Job (screen `38fee52fcc2340b5aa5e5ce4ca929e69`)
+### Job
 
 Header, then Needs you, Open tasks, Done this week (collapsed) and What happened. Side column:
 Instructions, and Automations with their triggers and last run.
@@ -286,61 +304,44 @@ The Objectives, Areas & Projects and Activity tabs are removed.
 
 ## 7. Hooks
 
-- `after_tool_call` notes the turn's outcomes in memory, as in Work 5.
-- `agent_end` stores the turn and its outcomes against the session, enqueues the turn for judging
-  and arms the idle timer. It makes no model calls itself.
-- `before_compaction` and `session_end` trigger a writer pass when the session is marked.
-- `before_prompt_build` only observes: it takes the person's message for the turn and the answer
-  check, and returns nothing. Work adds nothing to the agent's prompt.
+- `before_prompt_build` captures the current user input before generation. It never
+  treats the composed prompt as a user request. A relevant note uses `appendContext`.
+- `after_tool_call` records failed, unknown or explicitly confirmed message outcomes
+  immediately. It does not copy tool parameters or error bodies into the record.
+- `agent_end` enqueues successful replies for activity judging and arms the idle timer.
+  A missing or unsuccessful reply cannot suppress a correction.
+- `before_compaction` and `session_end` trigger the writer for marked sessions.
 
 ## 8. Install and catch-up
 
-- **Clean database.** The new version starts empty. An existing `work.db` is renamed
-  `work.db.before-2` and left in place; nothing is migrated.
-- **Automatic catch-up.** The plugin service starts the catch-up when the Gateway loads the plugin,
-  whether or not anyone opens the page. It queues every session with activity in the **last 14
-  days**, newest first, judges each turn and runs the writer where it is needed (§3.1). It resumes after a restart from the
-  checkpoints.
-- **Progress on the page.** While catch-up runs, the home page shows "Catching up on your work:
-  18 of 54 sessions read", and cards appear as they are found.
+See the [package guide](https://github.com/fdsholdings/falcon-suite/blob/main/packages/work/README.md)
+for permissions, safe upgrade and rollback. In-place migration from schema 100 to 101 is
+transactional. Stop on unsupported schemas, linked stores or conflicting directories.
+Never run both installations. The previous tool names are compatibility aliases, not a
+second service.
 
-## 9. Feasibility (spike, 2026-11-03)
+Initial catch-up considers sessions active in the last 14 days. Read each session in order,
+including unanswered requests. Judge in batches of up to 30 turns and write in chronological
+chunks of at most 40,000 characters. Historical goal capture also needs direct-session,
+owner, profile, origin and exact source evidence. Never substitute a session creator for the
+speaker. Missing attribution can leave historical goals incomplete even after activity
+catch-up finishes.
 
-A throwaway plugin on Alpha (OpenClaw 2026.10.4) ran these from its service, at start and from the
-scheduler, with no user request behind them:
+## 9. Verification and limits
 
-- `runtime.agent.session.listSessionEntries` listed sessions (11 in 14 days).
-- `readVisibleSessionTranscriptMessageEntries` read a 91-entry transcript in under 75 ms.
-- `runtime.subagent.complete` and `runtime.llm.complete`, with no model named, answered in 1–3 s
-  for about $0.0006 per call.
+From the repository root after dependencies are available:
 
-A second throwaway plugin called `runtime.decisions.evaluate` (Jev 1.13) from its service, at start
-and from the scheduler: status `ok` in 770 ms on the first call and 102 ms on the second. It judged
-the last turn of a real session (the person asked "what does that mean?" and the agent explained),
-answering `work_asked` 0.09, `needs_person` 0.03, and the unsettled `work_reported` 0.52 and
-`only_conversation` 0.46. Under §3.3 that turn goes to the writer. Answers like these are why the
-questions are measured before release (§11).
+```sh
+npm run build --workspace packages/work
+npm run validate --workspace packages/work
+npm test --workspace packages/work
+node --test packages/work/test/outcomes.test.mjs
+```
 
-Not usable by this plugin: `gateway.readSessionFacts` (bundled or trusted official plugins only)
-and `subagent.getSessionMessages` (only sessions the plugin created). Notes:
-`~/.tmp/openclaw-spikes/work-clerk-background/README.md`.
-
-## 10. Not in Work
-
-Scheduling (OpenClaw automations own it), sending or waking anything, transcripts (OpenClaw owns
-sessions; Work links to them), tags or categories, Objectives and metrics, runtime permission
-enforcement.
-
-## 11. Open points
-
-0. **Measured (2026-11-04).** 89 clear labelled real turns, Jev 1.13: filing under an open item 43
-   right and 6 wrong; new work 14 right and 1 wrong; Needs you 20 right and 2 wrong; done-when
-   checks all right; status line a correct piece 40 of 45; decoys never matched. 64% of turns still
-   go to the writer. Details: `packages/work/eval/README.md`.
-1. **Measure further.** The new questions in §3.2 need labelled real turns: start from the
-   Work 5 corpus in `eval/`, reuse `asks.p` and `answers.q` as measured, and tune the thresholds in
-   §3.3 on cases kept apart from the test set. The writer's edits need the same treatment: one Task
-   per deliverable, update-before-create, and a Needs you that only shows what is really waiting.
-2. **Release numbering.** Published Work is `1.0.0`. This is a breaking change, so it ships as the
-   next major version.
-3. **`docs/work-commands.md`** — rewritten for 2.0 (2026-11-04).
+The anonymized replays feed the registered hooks, SQLite, validated operations, a mounted
+DOM, then a fresh registration. They cover restricted repeats, cancellation without a reply,
+a stale idea, an ordinary lookup, wrong-speaker decisions, timed adoption, deferral,
+dismissal, failed delivery and an existing store. These are deterministic integration checks,
+not a live Gateway rollout, browser compatibility test or a measure of model quality. Test
+the target host and legacy policies with synthetic data before release. Keep private
+conversation history out of the repository.

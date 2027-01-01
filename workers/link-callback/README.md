@@ -1,7 +1,7 @@
 # Link Callback Worker
 
-Version **0.1.3**, protocol **1**. Self-hostable callback handoff for Falcon Link's
-Google, Microsoft, Dropbox and Google Health accounts. No Falcon-operated hostname, Cloudflare account,
+Version **0.1.4**, protocol **1**. Self-hostable callback handoff for Fredbot Tools’
+Google, Microsoft, Dropbox and Google Health accounts. No Fredbot-operated hostname, Cloudflare account,
 provider client ID, or credential is embedded in this package.
 
 ## Boundaries
@@ -88,7 +88,7 @@ Register exactly these redirect URIs, substituting the operator's hostname:
   `https://<host>/oauth2/callback/google-health` to its redirect URIs, enable the Google Health
   API in its project and add the Google Health read-only scopes to its consent screen.
 
-Use Link's operator-only `scripts/provision.mjs` to merge:
+Use Tools’ operator-only `scripts/provision.mjs` to merge:
 
 ```json
 {
@@ -102,8 +102,7 @@ Use Link's operator-only `scripts/provision.mjs` to merge:
 }
 ```
 
-Files must be private (0600), and the usual `FALCON_LINK_KEYRING_PASSWORD` remains
-required. Link requires protocol 1 and support for the selected provider. Worker release versions identify artifacts. Older Worker releases 0.1.0 through 0.1.3 are recognized with their original provider sets; newer Workers must advertise providers in `/health`. With no `callback`
+Files must be private (0600). Keep the original CLI keyring passwords, including any existing legacy fallback. Tools requires protocol 1 and support for the selected provider. Worker release versions identify artifacts. Older Worker releases 0.1.0 through 0.1.3 are recognized with their original provider sets; newer Workers must advertise providers in `/health`. With no `callback`
 configuration, Google manual and Microsoft device-code login remain available.
 No grant-verification feature is implied by callback delivery.
 
@@ -111,7 +110,7 @@ No grant-verification feature is implied by callback delivery.
 
 1. Inventory every Office using the shared hostname. Keep the current Worker deployed and
    preserve existing `callback.version` values while any exact-match client uses them.
-2. Upgrade Falcon Link on those Offices first. The new client accepts their existing
+2. Upgrade Fredbot Tools on those Offices first. The new client accepts their existing
    provisioning files and the current protocol-1 Worker. Verify an existing provider sign-in.
 3. Once all clients on that hostname are upgraded, deploy the advertising Worker.
    If any exact-match clients must remain, keep their Worker unchanged and use a separate

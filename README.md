@@ -1,93 +1,43 @@
 # Fredbot Suite
 
-A set of separately installable OpenClaw plugins. Each package in `packages/` is its own plugin,
-installed and configured on its own.
+Four separately installable OpenClaw plugins. Choose the ones you need. Each has its own listing, version and settings.
 
-- `docs/work-spec.md` — the Falcon Work 2.0 specification (draft: the clerk, Jobs, the new pages).
-- `docs/work-commands.md` — the Work command list.
-- `docs/vault-spec.md` — the Vault 5 specification.
-- `docs/link-spec.md` — the approved Falcon Link requirements and issue sequence.
-- `docs/fredbot-agent-loop.md` — the Fredbot Agent Loop design.
-- `packages/work/src/store/schema.ts` — the Work data model.
-- `packages/work/seed/` — tooling for an evaluation database: `lib.mjs` (a builder over the draft
-  schema) and `report.mjs` (renders the Work tab's content as text). The seed data itself was real
-  personal work and is kept local, so it is not in this repository.
-- `.stitch/` — the Stitch design system (`DESIGN.md`) and tooling. Screen exports are local only
-  for the same reason.
+- [Fredbot Work](packages/work/README.md) — keep **Goals** across conversations, review **Suggestions**, and see projects, tasks and activity. Tracking or adopting an idea does not authorize work. OpenClaw's session goal still controls the current run.
+- [Fredbot Config](packages/config/README.md) — review an agent's role, communication and behavior settings. Changes apply to eligible turns, not past messages. Memory storage and recall belong to your selected provider.
+- [Fredbot Tools](packages/link/README.md) — connect existing services, choose access and see which account belongs to whom. The source directory is still `packages/link`.
+- [Fredbot Vault](packages/vault/README.md) — keep credentials in a KeePassXC database and use SecretRefs in OpenClaw configuration. Retrieving a value is not permission to use it.
 
-## Packages
+## Install or upgrade
 
-The package names and runtime identities below are the existing compatibility names.
-Component display-name changes are tracked in #57–60; package/plugin/tool aliases and
-migration are tracked in #61. This suite-only change does not rename runtime identities.
+**Existing installation?** Read the [release notes, migration map and rollback procedure](docs/suite-rebrand.md) first. Do not install both generations. Vault provider ownership must change **before** starting the replacement, even when every SecretRef stays the same.
 
-- `packages/work` — **Falcon Work** (`@fdsouvenir/falcon-work`, plugin id `falcon-work`).
-- `packages/vault` — **Falcon Vault** (`@fdsouvenir/falcon-vault`, plugin id `falcon-vault`).
-- `packages/link` — **Falcon Link** (`@fdsouvenir/falcon-link`, plugin id `falcon-link`);
-  Google/Microsoft connections, account ownership and purpose; preview delivery in progress.
-- `packages/config` — **Fredbot Config** (`@fdsouvenir/fredbot-config`, plugin id `fredbot-config`);
-  per-agent switch for the Fredbot v1 system prompt.
+New listing names for use **after release**:
 
-## Suite branding
+```sh
+openclaw plugins install clawhub:@fdsouvenir/fredbot-work
+openclaw plugins install clawhub:@fdsouvenir/fredbot-config
+openclaw plugins install clawhub:@fdsouvenir/fredbot-tools
+openclaw plugins install clawhub:@fdsouvenir/fredbot-vault
+```
 
-The target product names are **Fredbot Tools**, **Fredbot Work**, **Fredbot Vault**, and
-**Fredbot Config**. Each module uses its product name in the Control UI sidebar and
-**[product name] v[version]** as its page heading. This applies to current and future
-modules, in both preview and production channels. Sidebar labels do not include a version.
-
-The heading uses that module's own release version, supplied by release staging rather than
-hardcoded in the UI. Prereleases show the suffix (`5.0.0-preview.38` becomes `vpreview.38`);
-stable releases show the full version (`1.0.0` becomes `v1.0.0`). Work and Vault can be installed
-at different versions; neither displays another module's version.
+Install only the components you want. Use `@preview` after a package name for an approved preview. The native Control UI requires **Settings → Labs → Custom plugin UI** (`gateway.controlUi.experimental.customPlugins: true`). Tools also needs [operator provisioning](packages/link/README.md#operator-provisioning) for integrations with application credentials.
 
 ## Develop
 
-Node 24.16+. From the repository root (with `NODE_ENV=production` in the environment, npm skips the
-dev dependencies the build needs: use `npm install --include=dev`):
+Use Node 24.16 or later, with dev dependencies installed. From the repository root:
 
 ```sh
-npm install
-npm run build      # tsc + openclaw plugins build, per package
-npm run validate   # openclaw plugins validate, per package
-npm test
+npm ci --include=dev
 npm run format:check
+npm run build
+npm run validate
+npm test
+npm run test:migration
+npm run stage:check
 ```
 
-Native plugin UI needs **Settings → Labs → Custom plugin UI**
-(`gateway.controlUi.experimental.customPlugins: true`) on the Gateway.
+Migration tests use synthetic data. To test another compatible SDK, set `FREDBOT_TEST_OPENCLAW` to the absolute path of an installed OpenClaw package before running `npm run test:migration`. Staging checks build disposable copies and inspect package contents without contacting ClawHub. They do not publish.
 
-## Release
+## Reference
 
-Until the component and compatibility work in #57–61 ships, each package remains one
-ClawHub listing with its existing identity (`falcon-<module>`, **Falcon <Module>**,
-`@fdsouvenir/falcon-<module>`). The release channel is a ClawHub tag on that listing:
-
-```sh
-node scripts/stage.mjs <work|vault|link> preview X.Y.Z-preview.N [--publish]   # tagged `preview`
-node scripts/stage.mjs <work|vault|link> production X.Y.Z [--publish]          # tagged `latest`
-```
-
-Without `--publish` it stages, builds, validates and runs `clawhub package publish --dry-run`.
-A plain `openclaw plugins install clawhub:@fdsouvenir/falcon-<module>` installs `latest`;
-`...@preview` installs the preview, and `openclaw plugins update <plugin-id>` keeps the channel it
-was installed from. Publishing a preview does not move `latest`. ClawHub has no command to move a
-package tag: `latest` only advances when a higher production version is published, so a bad
-production release is fixed by publishing a higher one.
-
-Pick versions from `clawhub package inspect @fdsouvenir/falcon-<module> --versions` (and earlier
-publish logs: submitted-but-unpublished versions are taken). Preview numbering on this listing
-starts fresh; versions on the retired `@fdsouvenir/falcon-<module>-preview` listings don't carry
-over, and a preview must not reuse a version already on the production listing.
-
-Until 2026-11-16 previews were separate listings with their own plugin ids
-(`falcon-<module>-preview`). On a test Office still running one, its config entry
-(`plugins.entries.falcon-<module>-preview`), Work's `falcon-work-preview/work.db` and Link's
-`falcon-link-preview/` accounts and provisioning stay under the old id and don't move to
-`falcon-<module>`; Vault's database is at a fixed location, but a secrets provider naming
-`pluginId: falcon-vault-preview` must name `falcon-vault`. Reinstall cleanly: uninstall the
-`-preview` plugin, install `...@preview`, then redo its settings (for Link, run
-`scripts/provision.mjs` for `falcon-link` and sign in again). Test Offices only; nothing migrates.
-
-## Rebrand rollout
-
-See [the suite rebrand scope and remaining references](docs/suite-rebrand.md).
+[Work](docs/work-spec.md) · [Work commands](docs/work-commands.md) · [Agent Loop](docs/fredbot-agent-loop.md) · [Tools](docs/link-spec.md) · [Callback Worker](workers/link-callback/README.md) · [Vault](docs/vault-spec.md) · [Release process](docs/suite-rebrand.md#release-gates)

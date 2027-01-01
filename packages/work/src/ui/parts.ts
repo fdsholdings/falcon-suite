@@ -80,7 +80,7 @@ export const empty = (text: string) => h('p', { class: 'fw-empty' }, text);
 export const side = (title: string, ...body: Child[]) =>
 	h('section', { class: 'fw-side-card' }, h('h3', { class: 'fw-side-title' }, title), ...body);
 
-export const pageTitle = () => `Falcon Work v${PLUGIN_VERSION.replace(/^[^-]+-/, '')}`;
+export const pageTitle = () => `Fredbot Work v${PLUGIN_VERSION.replace(/^[^-]+-/, '')}`;
 
 /** The search field; submitting it opens the results. */
 export function searchField(c: Ctx, value = '') {
@@ -88,7 +88,7 @@ export function searchField(c: Ctx, value = '') {
 		class: 'fw-search-input',
 		type: 'search',
 		placeholder: 'Search Jobs, Projects and Tasks…',
-		'aria-label': 'Search Falcon Work',
+		'aria-label': 'Search Fredbot Work',
 		value
 	});
 	return h(
@@ -118,7 +118,7 @@ export const backLink = (c: Ctx) =>
 			on: { click: (e: Event) => (e.preventDefault(), c.go({})) }
 		},
 		icon('back'),
-		'Falcon Work'
+		'Fredbot Work'
 	);
 
 /** Status words and tone for a Task or Job status. */
@@ -243,7 +243,24 @@ export function needsYou(c: Ctx, items: NeedsYouItem[], opts: { page?: string } 
 					{ class: 'fw-need' },
 					n.about ? h('h3', { class: 'fw-need-title' }, itemLink(c, n.about)) : null,
 					h('p', { class: 'fw-need-prompt' }, n.prompt),
-					n.session ? h('div', null, sessionChip(c, n.session, n.since)) : null
+					n.session
+						? h(
+								'div',
+								null,
+								sessionChip(c, n.session, n.since),
+								h(
+									'details',
+									null,
+									h('summary', null, 'How to reply'),
+									h('p', { class: 'fw-meta' }, 'In the original private conversation:'),
+									n.kind === 'question'
+										? h('code', null, 'Answer ' + n.id + ': your answer')
+										: n.options?.map((o) =>
+												h('p', null, o.label, ': ', h('code', null, 'Decide ' + n.id + ': ' + o.id))
+											)
+								)
+							)
+						: null
 				)
 			)
 		);
@@ -295,7 +312,7 @@ export const evidence = (items: { label?: string; ref?: string }[]) =>
 		: null;
 
 /**
- * What happened: one sentence per entry with a muted "— William, 2h ago", on a thin guide line,
+ * What happened: one sentence per entry with a muted "— Helper, 2h ago", on a thin guide line,
  * newest first. The item it is about links to its page, unless that is the page being shown.
  */
 export function happened(

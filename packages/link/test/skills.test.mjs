@@ -10,7 +10,7 @@ const run = promisify(execFile);
 // HubSpot's skills reach every agent through OpenClaw's shared skills directory. Link must
 // install them under hubspot-* names from a pinned commit, follow upstream changes, and
 // never remove or replace skills it did not install.
-test('official skills install once for all agents under hubspot- names, update from upstream and remove only what Link installed', async () => {
+test('official skills install once for all agents under hubspot- names, update from upstream and remove only what Fredbot Tools installed', async () => {
 	const root = await mkdtemp(path.join(tmpdir(), 'link-skills-'));
 	try {
 		const bin = path.join(root, 'bin');
@@ -57,7 +57,7 @@ fs.mkdirSync(target+'/.openclaw');fs.writeFileSync(target+'/.openclaw/source-ori
 		const script = `
 import assert from 'node:assert/strict'; import fs from 'node:fs'; import path from 'node:path';
 import { installSkills, removeSkills, skillsStatus } from ${JSON.stringify(new URL('../dist/skills.js', import.meta.url).href)};
-const state=${JSON.stringify(state)}, dir=path.join(state,'falcon-link'), skills=path.join(state,'skills'), archives=${JSON.stringify(archives)};
+const state=${JSON.stringify(state)}, dir=path.join(state,'fredbot-tools'), skills=path.join(state,'skills'), archives=${JSON.stringify(archives)};
 let head='${first}';
 globalThis.fetch=async url=>{ url=String(url);
  if(url==='https://api.github.com/repos/HubSpot/agent-cli-skills/commits/main')return Response.json({sha:head});

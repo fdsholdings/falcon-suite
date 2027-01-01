@@ -62,7 +62,7 @@ test('verified installation publishes a normal PATH binary without replacing unr
    import {execFileSync} from 'node:child_process';
    import {install} from ${JSON.stringify(new URL('../dist/install.js', import.meta.url).href)};
    import {executable} from ${JSON.stringify(new URL('../dist/tools.js', import.meta.url).href)};
-   const home=process.env.HOME, dir=path.join(home,'.openclaw','falcon-link');
+   const home=process.env.HOME, dir=path.join(home,'.openclaw','fredbot-tools');
    const archive=fs.readFileSync(path.join(home,'release.tar.gz'));
    const asset={name:'gogcli_0.47.0_linux_'+(process.arch==='x64'?'amd64':'arm64')+'.tar.gz',digest:'sha256:'+createHash('sha256').update(archive).digest('hex')};
    asset.browser_download_url='https://github.com/openclaw/gogcli/releases/download/v0.47.0/'+asset.name;
@@ -108,7 +108,7 @@ test(
    import {execFileSync} from 'node:child_process';
    import {install} from ${JSON.stringify(new URL('../dist/install.js', import.meta.url).href)};
    import {overview} from ${JSON.stringify(new URL('../dist/status.js', import.meta.url).href)};
-   const home=process.env.HOME, dir=path.join(home,'.openclaw','falcon-link'), command=path.join(home,'.local/bin/hubspot');
+   const home=process.env.HOME, dir=path.join(home,'.openclaw','fredbot-tools'), command=path.join(home,'.local/bin/hubspot');
    const bytes=fs.readFileSync(path.join(home,'first'));
    let published='0'.repeat(64), downloads=0;
    globalThis.fetch=async url=>{ url=String(url); if(!url.startsWith('https://api.hubapi.com/'))return new Response('',{status:404}); if(url.endsWith('.sha256'))return new Response(published+'  hubspot.bin\\n'); downloads++; return new Response(bytes); };
@@ -159,7 +159,7 @@ test(
    import {createHash} from 'node:crypto';
    import {execFileSync} from 'node:child_process';
    import {install} from ${JSON.stringify(new URL('../dist/install.js', import.meta.url).href)};
-   const home=process.env.HOME, dir=path.join(home,'.openclaw','falcon-link'), base='https://github.com/dropbox/dbxcli/releases/download/v3.7.4/';
+   const home=process.env.HOME, dir=path.join(home,'.openclaw','fredbot-tools'), base='https://github.com/dropbox/dbxcli/releases/download/v3.7.4/';
    const sha=b=>createHash('sha256').update(b).digest('hex'), archive=fs.readFileSync(path.join(home,'release.tar.gz'));
    const name=${JSON.stringify(folder)}+'.tar.gz', sums=(process.env.MODE==='good'?sha(archive):'0'.repeat(64))+'  '+name+'\\n';
    const assets=[{name,digest:'sha256:'+sha(archive),browser_download_url:base+name},{name:'SHA256SUMS',digest:'sha256:'+sha(Buffer.from(sums)),browser_download_url:base+'SHA256SUMS'}];
@@ -178,7 +178,7 @@ test(
 	}
 );
 
-// stripe/link-cli also releases its SDKs, which can be GitHub's "latest". Link installs the newest
+// stripe/link-cli also releases its SDKs, which can be GitHub's "latest". Fredbot Tools installs the newest
 // published `@stripe/link-cli@<version>` release, whose download address GitHub encodes.
 test(
 	'link-cli installs from the newest release with its tag prefix, not the repository latest',
@@ -197,7 +197,7 @@ test(
    import {execFileSync} from 'node:child_process';
    import {install} from ${JSON.stringify(new URL('../dist/install.js', import.meta.url).href)};
    import {overview} from ${JSON.stringify(new URL('../dist/status.js', import.meta.url).href)};
-   const home=process.env.HOME, dir=path.join(home,'.openclaw','falcon-link');
+   const home=process.env.HOME, dir=path.join(home,'.openclaw','fredbot-tools');
    const bytes=fs.readFileSync(path.join(home,'link-cli')), name='link-cli-linux-'+process.arch;
    const digest='sha256:'+createHash('sha256').update(bytes).digest('hex');
    const release=(tag,extra={})=>({tag_name:tag,...extra,assets:[{name,digest,browser_download_url:'https://github.com/stripe/link-cli/releases/download/'+tag.replaceAll('@','%40')+'/'+name}]});
@@ -258,7 +258,7 @@ test(
    import assert from 'node:assert/strict';
    import {createHash} from 'node:crypto';
    import {LinkService} from ${JSON.stringify(new URL('../dist/service.js', import.meta.url).href)};
-   const home=process.env.HOME, dir=path.join(home,'.openclaw','falcon-link');
+   const home=process.env.HOME, dir=path.join(home,'.openclaw','fredbot-tools');
    const archive=fs.readFileSync(path.join(home,'release.tar.gz'));
    const asset={name:'gogcli_0.47.0_linux_'+(process.arch==='x64'?'amd64':'arm64')+'.tar.gz',digest:'sha256:'+createHash('sha256').update(archive).digest('hex')};
    asset.browser_download_url='https://github.com/openclaw/gogcli/releases/download/v0.47.0/'+asset.name;
@@ -268,7 +268,7 @@ test(
    const found=l.accounts().find(a=>a.email==='found@example.com');
    assert.ok(found?.external);
    l.metadata(found.id,{kind:'human',id:'fred',name:'Fred'},{kind:'personal'});
-   await assert.rejects(()=>l.install('google'),/outside Link/);
+   await assert.rejects(()=>l.install('google'),/outside Fredbot Tools/);
    const result=await l.install('google',true);
    assert.equal(result.signed_out.length,1);
    assert.ok(fs.existsSync(path.join(home,'removed-from-outside-store')),'the saved sign-in is removed from the outside store');

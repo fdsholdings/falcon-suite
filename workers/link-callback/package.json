@@ -1,7 +1,7 @@
 {
 	"name": "@fdsouvenir/link-callback-worker",
 	"version": "0.1.4",
-	"description": "Link Callback Worker: Office-bound OAuth callback handoff for Falcon Link",
+	"description": "Link Callback Worker: Office-bound OAuth callback handoff for Fredbot Tools",
 	"private": true,
 	"type": "module",
 	"scripts": {

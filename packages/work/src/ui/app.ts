@@ -3,6 +3,7 @@ import { createFeatureClient } from 'openclaw/plugin-sdk/feature-contract';
 import { contract } from '../contract.js';
 import { h } from './dom.js';
 import { sessionChip } from './parts.js';
+import type { GoalChange } from '../store/goals.js';
 import type { ItemRef } from './types.js';
 import { homeView } from './views/home.js';
 import { projectView } from './views/project.js';
@@ -22,7 +23,7 @@ type ReadInput = {
 /** A session as the chips show it; `undefined` while the session list is still loading. */
 export type SessionInfo = { title: string; active: boolean } | null | undefined;
 
-/** What every view gets: data access, navigation and sessions. The pages are read-only. */
+/** What every view gets: data access, navigation and sessions. Only goal controls can write. */
 export type Ctx = {
 	host: ControlUiHost;
 	signal: AbortSignal;
@@ -31,6 +32,9 @@ export type Ctx = {
 	lastVisit: string | null;
 	/** The person this Gateway's Work belongs to, when the read says so. */
 	owner: string | null;
+	agents: string[];
+	projects: ItemRef[];
+	change: (input: GoalChange) => Promise<void>;
 	read: <T>(input: ReadInput) => Promise<T>;
 	go: (params: Record<string, string | undefined>) => void;
 	href: (params: Record<string, string | undefined>) => string;
@@ -42,12 +46,13 @@ export type Ctx = {
 	expanded: Set<string>;
 };
 
-const LAST_VISIT = 'falcon-work:last-visit';
+const LAST_VISIT = 'fredbot-work:last-visit';
 
 /** Read the previous visit and remember this one. */
 function visit(): string | null {
 	try {
-		const previous = localStorage.getItem(LAST_VISIT);
+		const previous =
+			localStorage.getItem(LAST_VISIT) ?? localStorage.getItem('falcon-work:last-visit');
 		localStorage.setItem(LAST_VISIT, new Date().toISOString());
 		return previous && !Number.isNaN(Date.parse(previous)) ? previous : null;
 	} catch {
@@ -101,6 +106,16 @@ export function mountWork(container: HTMLElement, first: ControlUiViewContext) {
 			params: context.props,
 			lastVisit,
 			owner,
+			agents: [],
+			projects: [],
+			change: async (input) => {
+				const r = (await feature.invoke('goal', input as never)) as {
+					outcome: string;
+					reason?: string;
+				};
+				if (r.outcome !== 'committed') throw new Error(r.reason || 'Work did not save the change.');
+				await render();
+			},
 			read: async <T>(input: ReadInput) => {
 				const r: unknown = await feature.invoke('read', input as never);
 				const o = r && typeof r === 'object' ? (r as { owner?: unknown }).owner : undefined;
@@ -180,7 +195,10 @@ export function mountWork(container: HTMLElement, first: ControlUiViewContext) {
 		shown = key;
 	}
 
-	const off = feature.on('changed', () => void render());
+	const off = feature.on('changed', () => {
+		// Preserve unsaved owner edits. A stale version is rejected on save.
+		if (!root.querySelector('.fw-goal-controls details[open]')) void render();
+	});
 	void render();
 	return {
 		update(next: ControlUiViewContext) {

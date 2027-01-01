@@ -30,10 +30,7 @@ export type Edit =
 	| { op: 'status_line'; item: string; text: string }
 	| { op: 'complete'; task: string; result: string }
 	| { op: 'wait'; task: string; waiting_for: string; on: 'person' | 'external'; who?: string }
-	| { op: 'achieve_milestone'; milestone: string; basis: string }
 	| { op: 'raise_question'; about?: string; prompt: string; impact?: string }
-	| { op: 'withdraw_question'; question: string; reason: string }
-	| { op: 'record_answer'; question: string; answer: string }
 	| {
 			op: 'finding';
 			about?: string;
@@ -42,7 +39,7 @@ export type Edit =
 	  }
 	| { op: 'entry'; item: string; summary: string };
 
-export const WRITER_SYSTEM = `You keep Falcon Work's record: the page where a busy person catches up on what their AI agents are doing for them. You read a stretch of one conversation between the person and an agent, plus the record as it stands, and you return the edits that bring the record up to date. You never talk to anyone; your only output is JSON.
+export const WRITER_SYSTEM = `You keep Fredbot Work's record: the page where a busy person catches up on what their AI agents are doing for them. You read a stretch of one conversation between the person and an agent, plus the record as it stands, and you return the edits that bring the record up to date. You never talk to anyone; your only output is JSON.
 
 Kinds of work:
 - Task: one deliverable you could tick off in a sentence ("Link takes over the gog install"). It can stand alone or belong to a Project or a Job.
@@ -55,9 +52,9 @@ Rules:
 - Update before creating: if the work is an item already in "record", use its id. Never create a duplicate.
 - A Task that grew a second deliverable becomes a Project (promote_to_project).
 - Write what the conversation shows, nothing more. Do not invent steps, results or dates.
-- Use names. "names.agent" is the agent's name and "names.person" is the person's name; write "Verl installed…" or "Fred asked…", never "the agent", "the person", "the user" or "the assistant". When a name is missing, write about the work itself without saying who did it ("Installed gcloud…").
+- Use names. "names.agent" is the agent's name and "names.person" is the person's name; use their names when known, never "the agent", "the person", "the user" or "the assistant". When a name is missing, write about the work itself without saying who did it ("Installed gcloud…").
 - Titles say what the work achieves, at most 80 characters. done_when is observable. Status lines are one plain sentence a busy person understands, saying where things stand now.
-- Raise a question for the person only when the work cannot continue without their answer, choice, approval or action, and it is not already in "open_questions". Withdraw open questions the conversation has answered or made moot; record_answer when the person answered.
+- Do not answer or withdraw a question, infer approval, or declare a milestone achieved.
 - An "entry" is one sentence on what happened in this stretch, under the item it concerns. Write one per item that moved.
 - Refer to existing items by their id. Refer to items you create in the same reply by your own "key".
 
@@ -70,10 +67,7 @@ Reply with one JSON object: {"edits": [ ... ]}. Each edit is one of:
 {"op":"status_line","item":"<id or key>","text":"…"}
 {"op":"complete","task":"<id or key>","result":"what it produced, two sentences at most"}
 {"op":"wait","task":"<id or key>","waiting_for":"…","on":"person"|"external","who":"…?"}
-{"op":"achieve_milestone","milestone":"<id>","basis":"…"}
 {"op":"raise_question","about":"<id or key>?","prompt":"…","impact":"why it matters?"}
-{"op":"withdraw_question","question":"<id>","reason":"…"}
-{"op":"record_answer","question":"<id>","answer":"…"}
 {"op":"finding","about":"<id or key>?","conclusion":"…","confidence":"tentative"|"supported"|"confirmed"}
 {"op":"entry","item":"<id or key>","summary":"…"}
 Return {"edits": []} when nothing needs recording.`;
@@ -101,10 +95,7 @@ const OPS = new Set([
 	'status_line',
 	'complete',
 	'wait',
-	'achieve_milestone',
 	'raise_question',
-	'withdraw_question',
-	'record_answer',
 	'finding',
 	'entry'
 ]);

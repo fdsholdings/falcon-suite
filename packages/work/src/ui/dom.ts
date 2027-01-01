@@ -72,10 +72,10 @@ export const ago = (iso?: string | null) => {
 	return day(iso);
 };
 
-/** `agent:william` → William, `work:clerk` → Falcon Work, the owner → you. */
+/** `agent:helper` → Helper, `work:clerk` → Fredbot Work, the owner → you. */
 export const who = (ref: string | null | undefined, owner: string | null = null) => {
 	if (!ref) return '';
-	if (ref === 'work:clerk' || ref === 'clerk') return 'Falcon Work';
+	if (ref === 'work:clerk' || ref === 'clerk') return 'Fredbot Work';
 	if (ref.startsWith('person:')) return owner && ref === owner ? 'you' : ref.slice(7);
 	const id = ref.replace(/^agent:/, '');
 	return id.charAt(0).toUpperCase() + id.slice(1);

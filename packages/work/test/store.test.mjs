@@ -6,7 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Work } from '../dist/store/work.js';
-import { setAsideWork5 } from '../dist/store/db.js';
+
 import { CLERK } from '../dist/store/types.js';
 
 const FRED = { kind: 'human', id: 'person:gateway-owner' };
@@ -205,17 +205,17 @@ test('history entries file under items, link their session, and feed What happen
 	);
 });
 
-test('a Work 5 database is set aside untouched and 2.0 starts clean', () => {
+test('unsupported Work 5 remains untouched in place; no new empty record replaces it', () => {
 	const dir = mkdtempSync(join(tmpdir(), 'falcon-work-aside-'));
 	const file = join(dir, 'work.db');
 	const old = new DatabaseSync(file);
 	old.exec('CREATE TABLE area (id TEXT); PRAGMA user_version=2;');
 	old.close();
-	const moved = setAsideWork5(file);
-	assert.equal(moved, `${file}.before-2`);
-	assert.ok(existsSync(moved));
-	const w = new Work(file, FRED.id);
-	assert.deepEqual(w.views.board().moving, []);
-	w.close();
-	assert.equal(setAsideWork5(file), null, 'a 2.0 database is left alone');
+	assert.throws(() => new Work(file, FRED.id), /Unsupported Work database schema version 2/);
+	assert.ok(existsSync(file));
+	assert.equal(existsSync(file + '.before-2'), false);
+	const unchanged = new DatabaseSync(file, { readOnly: true });
+	assert.equal(unchanged.prepare('PRAGMA user_version').get().user_version, 2);
+	assert.ok(unchanged.prepare('SELECT * FROM area'));
+	unchanged.close();
 });

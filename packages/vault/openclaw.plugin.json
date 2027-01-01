@@ -1,23 +1,31 @@
 {
-  "id": "falcon-vault",
-  "name": "Falcon Vault",
+  "id": "fredbot-vault",
+  "legacyPluginIds": [
+    "falcon-vault"
+  ],
+  "name": "Fredbot Vault",
   "description": "Credentials for your agents and OpenClaw, stored in your KeePassXC database.",
-  "version": "5.0.0-dev.0",
+  "version": "5.1.0-dev.0",
   "categories": [
     "security"
   ],
   "configSchema": {
     "type": "object",
     "additionalProperties": false,
-    "properties": {}
+    "properties": {
+      "legacyTools": {
+        "type": "boolean",
+        "description": "Enable previous tool names during the compatibility release. Defaults to existing legacy stores only."
+      }
+    }
   },
   "activation": {
     "onStartup": true
   },
   "secretProviderIntegrations": {
-    "falcon-vault": {
-      "displayName": "Falcon Vault",
-      "description": "Entries in the Falcon Vault KeePassXC database. Reference an entry by its path, or path:Field.",
+    "fredbot-vault": {
+      "displayName": "Fredbot Vault",
+      "description": "Entries in the Fredbot Vault KeePassXC database. Reference an entry by its path, or path:Field.",
       "source": "exec",
       "command": "${node}",
       "args": [
@@ -27,16 +35,31 @@
         "OPENCLAW_STATE_DIR"
       ],
       "jsonOnly": true
+    },
+    "falcon-vault": {
+      "displayName": "Fredbot Vault (compatibility)",
+      "description": "Entries in the Fredbot Vault KeePassXC database. Reference an entry by its path, or path:Field.",
+      "source": "exec",
+      "command": "${node}",
+      "args": [
+        "./bin/resolve-secrets.mjs"
+      ],
+      "passEnv": [
+        "OPENCLAW_STATE_DIR"
+      ],
+      "jsonOnly": true,
+      "providerAlias": "fredbot-vault"
     }
   },
   "controlUi": {
-    "entry": "dist/control-ui/f03a8187a9b614fb3c5498e79e73563e71b2fb11ef42c5d872fd89b94562d4ee/index.js",
+    "entry": "dist/control-ui/2fdda5131a2d23abd4b58abd05dec2b183338e08591633a9d22ac54dab84780e/index.js",
     "styles": [
-      "dist/control-ui/f03a8187a9b614fb3c5498e79e73563e71b2fb11ef42c5d872fd89b94562d4ee/index.css"
+      "dist/control-ui/2fdda5131a2d23abd4b58abd05dec2b183338e08591633a9d22ac54dab84780e/index.css"
     ]
   },
   "contracts": {
     "tools": [
+      "fredbot_vault",
       "falcon_vault"
     ]
   }

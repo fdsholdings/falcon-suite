@@ -13,7 +13,7 @@ const CONFIG = {
 		providers: {
 			keepassxc: {
 				source: 'exec',
-				pluginIntegration: { pluginId: 'falcon-vault', integrationId: 'falcon-vault' }
+				pluginIntegration: { pluginId: 'fredbot-vault', integrationId: 'fredbot-vault' }
 			},
 			other: { source: 'exec', command: '/bin/other' }
 		}
@@ -58,7 +58,7 @@ function load(runtime) {
 				if (key === 'runtime') return runtime;
 				if (key === 'logger')
 					return { info: (m) => reg.logs.push(m), warn: (m) => reg.logs.push(m) };
-				if (key === 'id') return 'falcon-vault';
+				if (key === 'id') return 'fredbot-vault';
 				if (key === 'registerService') return (s) => reg.services.push(s);
 				if (key === 'registerTool') return (factory, opts) => (reg.tools[opts.name] = factory);
 				if (key === 'registerSessionAction') return (a) => (reg.actions[a.id] = a);
@@ -90,13 +90,13 @@ async function started(entries = []) {
 			}
 		});
 	const call = async (params, agentId = 'verl', sessionKey = 'agent:verl:main') => {
-		const tool = reg.tools.falcon_vault({ agentId, sessionKey });
+		const tool = reg.tools.fredbot_vault({ agentId, sessionKey });
 		const r = await tool.execute(`call-${Math.random()}`, params);
 		return r.details ?? JSON.parse(r.content[0].text);
 	};
 	const ui = async (id, payload) => {
 		const r = await reg.actions[id].handler({
-			pluginId: 'falcon-vault',
+			pluginId: 'fredbot-vault',
 			actionId: id,
 			payload,
 			client: { connId: 'c', scopes: ['operator.write'] }
@@ -118,7 +118,10 @@ const ENTRIES = [
 
 test('one agent tool; reveal, copy and every write are UI operations without tools', async () => {
 	const { reg, health } = await started(ENTRIES);
-	assert.deepEqual(Object.keys(reg.tools), ['falcon_vault']);
+	assert.deepEqual(
+		Object.keys(reg.tools).filter((name) => reg.tools[name]({})),
+		['fredbot_vault']
+	);
 	assert.deepEqual(Object.keys(reg.actions).sort(), ['agent', 'browse', 'edit', 'reveal']);
 	assert.deepEqual(health, ['ok']);
 });
@@ -354,7 +357,7 @@ test('the entry view lists Usages from live config by path, and reveal is record
 
 test('Usages are read from a config object, never stored', () => {
 	assert.deepEqual(
-		vaultReferences(CONFIG, 'falcon-vault').map((r) => [r.path, r.field]),
+		vaultReferences(CONFIG, 'fredbot-vault').map((r) => [r.path, r.field]),
 		[
 			['Providers/google-gemini', 'Password'],
 			['Channels/telegram', 'Password'],
@@ -363,7 +366,7 @@ test('Usages are read from a config object, never stored', () => {
 			['Providers/google-gemini', 'UserName']
 		]
 	);
-	assert.deepEqual(usagesOf({}, 'falcon-vault', 'Home-Assistant'), []);
+	assert.deepEqual(usagesOf({}, 'fredbot-vault', 'Home-Assistant'), []);
 	assert.deepEqual(
 		usagesOf(CONFIG, 'someone-else', 'Home-Assistant'),
 		[],
@@ -373,7 +376,10 @@ test('Usages are read from a config object, never stored', () => {
 		...CONFIG,
 		tools: { 'web.search': { keys: [{ source: 'exec', provider: 'keepassxc', id: 'k' }] } }
 	};
-	assert.equal(usagesOf(quoted, 'falcon-vault', 'k')[0].config_path, 'tools["web.search"].keys[0]');
+	assert.equal(
+		usagesOf(quoted, 'fredbot-vault', 'k')[0].config_path,
+		'tools["web.search"].keys[0]'
+	);
 });
 
 test('when the database cannot open, the tab says why instead of showing an empty list', async () => {

@@ -220,7 +220,7 @@ export function execute(
 		return rejected(
 			'invalid_input',
 			`${def.name}: ${unknown.length ? `unknown field${unknown.length > 1 ? 's' : ''} ${unknown.join(', ')}; ` : ''}${first ? `${first.instancePath || 'input'} ${first.message}` : 'invalid input'}. Fields: ${fields.join(', ') || 'none'}`,
-			[`falcon_work_read view=help command=${def.name}`]
+			[`fredbot_work_read view=help command=${def.name}`]
 		);
 	}
 

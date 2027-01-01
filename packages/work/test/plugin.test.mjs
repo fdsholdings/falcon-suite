@@ -23,11 +23,13 @@ function load(runtime) {
 				if (key === 'config') return runtime?.cfg ?? {};
 				if (key === 'logger')
 					return { info: (m) => reg.logs.push(m), warn: (m) => reg.logs.push(m) };
-				if (key === 'id') return 'falcon-work';
+				if (key === 'id') return 'fredbot-work';
 				if (key === 'registerService') return (s) => reg.services.push(s);
 				if (key === 'on') return (name, fn) => (reg.hooks[name] = fn);
 				if (key === 'registerTool') return (factory, opts) => (reg.tools[opts.name] = factory);
 				if (key === 'registerSessionAction') return (a) => (reg.actions[a.id] = a);
+				if (key === 'session')
+					return { controls: { registerSessionAction: (a) => (reg.actions[a.id] = a) } };
 				return () => {};
 			}
 		}
@@ -170,19 +172,26 @@ test('Code Mode scripts are not outcomes however they start', () => {
 
 test('registers the tools (with the Job tool), the UI operations and the observing hooks', async () => {
 	const { reg } = await started();
-	assert.deepEqual(Object.keys(reg.tools).sort(), [
-		'falcon_work',
-		'falcon_work_ask',
-		'falcon_work_finding',
-		'falcon_work_job',
-		'falcon_work_plan',
-		'falcon_work_read',
-		'falcon_work_task'
-	]);
+	assert.deepEqual(
+		Object.keys(reg.tools)
+			.filter((name) => reg.tools[name]({ agentId: 'main' }))
+			.sort(),
+		[
+			'fredbot_work',
+			'fredbot_work_ask',
+			'fredbot_work_finding',
+			'fredbot_work_goal',
+			'fredbot_work_job',
+			'fredbot_work_plan',
+			'fredbot_work_read',
+			'fredbot_work_task'
+		]
+	);
 	assert.deepEqual(Object.keys(reg.actions).sort(), [
 		'ask',
 		'do',
 		'finding',
+		'goal',
 		'job',
 		'plan',
 		'read',
@@ -198,7 +207,7 @@ test('registers the tools (with the Job tool), the UI operations and the observi
 		assert.ok(reg.hooks[h], h);
 });
 
-test("the prompt hook only observes: Work adds nothing to the agent's prompt", async () => {
+test('the prompt hook stays quiet without a verified speaker and audience', async () => {
 	const { hook } = await started();
 	const r = hook(
 		'before_prompt_build',
@@ -225,7 +234,7 @@ test('the end of a turn makes no model calls in the hook and never changes the a
 
 test('the intent tools: plan a Project, track a Task, keep a Job, ask the person, record a Finding', async () => {
 	const { call } = await started();
-	const p = await call('falcon_work_plan', {
+	const p = await call('fredbot_work_plan', {
 		new_project: { title: 'Catalog import refactor', outcome: 'New importer live' },
 		milestones: [
 			{
@@ -236,14 +245,14 @@ test('the intent tools: plan a Project, track a Task, keep a Job, ask the person
 		]
 	});
 	assert.equal(p.outcome, 'committed');
-	const j = await call('falcon_work_job', {
+	const j = await call('fredbot_work_job', {
 		action: 'create',
 		title: 'Support inbox',
 		instructions: 'Draft a reply to everything',
 		automations: [{ id: 'cron-1' }]
 	});
 	assert.equal(j.outcome, 'committed');
-	const t = await call('falcon_work_task', {
+	const t = await call('fredbot_work_task', {
 		action: 'create',
 		title: 'Reply to Dana',
 		description: 'd',
@@ -252,7 +261,7 @@ test('the intent tools: plan a Project, track a Task, keep a Job, ask the person
 		start: true
 	});
 	assert.equal(t.started, 'committed');
-	const q = await call('falcon_work_ask', {
+	const q = await call('fredbot_work_ask', {
 		kind: 'question',
 		prompt: 'Refund over $200: approve?',
 		impact: 'i',
@@ -260,29 +269,29 @@ test('the intent tools: plan a Project, track a Task, keep a Job, ask the person
 		holds: [t.id]
 	});
 	assert.equal(q.outcome, 'committed');
-	const f = await call('falcon_work_finding', {
+	const f = await call('fredbot_work_finding', {
 		conclusion: 'Vendor feed drops SKUs',
 		confidence: 'supported',
 		evidence: [{ ref: 'x' }],
 		about: [p.id]
 	});
 	assert.equal(f.outcome, 'committed');
-	const home = await call('falcon_work_read', { view: 'home' });
+	const home = await call('fredbot_work_read', { view: 'home' });
 	assert.equal(home.needs_you[0].prompt, 'Refund over $200: approve?');
 	assert.equal(
 		home.needs_you[0].session,
 		'agent:verl:main',
 		'the question links back to its conversation'
 	);
-	const job = await call('falcon_work_read', { view: 'job', id: j.id });
+	const job = await call('fredbot_work_read', { view: 'job', id: j.id });
 	assert.equal(job.open_tasks[0].status, 'waiting');
-	const found = await call('falcon_work_read', { view: 'search', text: 'refactor' });
+	const found = await call('fredbot_work_read', { view: 'search', text: 'refactor' });
 	assert.equal(found.results[0].id, p.id);
 });
 
 test('a retried tool call with the same id does not apply twice', async () => {
 	const { reg } = await started();
-	const tool = reg.tools.falcon_work({ agentId: 'verl' });
+	const tool = reg.tools.fredbot_work({ agentId: 'verl' });
 	const params = { command: 'create_job', input: { title: 'Inbox', instructions: 'd' } };
 	const a = await tool.execute('same-call', params);
 	const b = await tool.execute('same-call', params);
@@ -292,13 +301,13 @@ test('a retried tool call with the same id does not apply twice', async () => {
 test('a reloaded registration uses the same store without its own service starting', async () => {
 	const { call } = await started();
 	const job = (
-		await call('falcon_work', {
+		await call('fredbot_work', {
 			command: 'create_job',
 			input: { title: 'Inbox', instructions: 'd' }
 		})
 	).id;
 	const second = load();
-	const tool = second.tools.falcon_work_read({ agentId: 'verl' });
+	const tool = second.tools.fredbot_work_read({ agentId: 'verl' });
 	const r = await tool.execute('after-reload', { view: 'job', id: job });
 	const out = r.details ?? JSON.parse(r.content[0].text);
 	assert.equal(out.id, job);
@@ -307,7 +316,7 @@ test('a reloaded registration uses the same store without its own service starti
 test('an updated copy of the code uses its own store on the same data', async () => {
 	const { call } = await started();
 	const job = (
-		await call('falcon_work', {
+		await call('fredbot_work', {
 			command: 'create_job',
 			input: { title: 'Inbox', instructions: 'd' }
 		})
@@ -323,7 +332,7 @@ test('an updated copy of the code uses its own store on the same data', async ()
 test('a Control UI call with operator scopes is the Gateway owner; without them it is refused', async () => {
 	const { reg } = await started();
 	const r = await reg.actions.do.handler({
-		pluginId: 'falcon-work',
+		pluginId: 'fredbot-work',
 		actionId: 'do',
 		payload: { command: 'create_job', input: { title: 'Inbox', instructions: 'd' } },
 		client: { connId: 'c1', scopes: ['operator.write'] }
@@ -332,7 +341,7 @@ test('a Control UI call with operator scopes is the Gateway owner; without them 
 	assert.ok(['committed', 'committed_with_warnings'].includes(out.outcome), JSON.stringify(r));
 	await assert.rejects(
 		reg.actions.read.handler({
-			pluginId: 'falcon-work',
+			pluginId: 'fredbot-work',
 			actionId: 'read',
 			payload: { view: 'home' },
 			client: { connId: 'c2', scopes: [] }

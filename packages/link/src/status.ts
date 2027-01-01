@@ -74,9 +74,9 @@ function digestOf(binary: string) {
 	}
 	return cached.sha256;
 }
-// Link can update only a CLI it installed: a private copy, or the PATH command whose bytes
+// Fredbot Tools can update only a CLI it installed: a private copy, or the PATH command whose bytes
 // still match Link's installation receipt. A self-updating CLI changes its own bytes, so
-// for it the receipt's path is what shows Link installed it.
+// for it the receipt's path is what shows Fredbot Tools installed it.
 function linkInstalled(dir: string, provider: string, binary: string) {
 	if (!dir) return false;
 	if (binary.startsWith(path.join(dir, 'tools') + path.sep)) return true;

@@ -45,7 +45,7 @@ test('an existing database is adopted untouched: reading writes nothing', async 
 	const ops = await openOps(dir);
 	assert.equal((await ops.overview()).total, 2);
 	await ops.list({});
-	await ops.entry('Providers/google-gemini', undefined, {}, 'falcon-vault');
+	await ops.entry('Providers/google-gemini', undefined, {}, 'fredbot-vault');
 	await ops.reveal(FRED, { path: 'Home-Assistant' }, 'Password', 'reveal');
 	assert.equal(sha(db), before.hash);
 	assert.equal(statSync(db).mtimeMs, before.mtime);
@@ -346,7 +346,7 @@ test('audit history is append-only and never holds a value', async () => {
 	});
 	assert.equal(retrieved.value, 'rotated-SECRET');
 	assert.equal(ops.history({ action: 'retrieve' })[0].detail.session, 'agent:verl:test');
-	const db = new DatabaseSync(join(dir, 'falcon-vault', 'audit.db'));
+	const db = new DatabaseSync(join(dir, 'fredbot-vault', 'audit.db'));
 	assert.throws(() => db.exec("UPDATE events SET actor = 'person:x'"), /append-only/);
 	assert.throws(() => db.exec('DELETE FROM events'), /append-only/);
 	assert.throws(
@@ -357,8 +357,8 @@ test('audit history is append-only and never holds a value', async () => {
 	const strict = db.prepare("SELECT sql FROM sqlite_master WHERE name = 'events'").get().sql;
 	assert.match(strict, /STRICT/);
 	db.close();
-	for (const f of readdirSync(join(dir, 'falcon-vault')).filter((f) => f.startsWith('audit.db')))
-		assert.doesNotMatch(readFileSync(join(dir, 'falcon-vault', f), 'latin1'), /SECRET/);
+	for (const f of readdirSync(join(dir, 'fredbot-vault')).filter((f) => f.startsWith('audit.db')))
+		assert.doesNotMatch(readFileSync(join(dir, 'fredbot-vault', f), 'latin1'), /SECRET/);
 	ops.audit.close();
 	await assert.rejects(
 		ops.retrieve(VERL, { path: 'k' }, 'Password', { session: null }),
@@ -382,7 +382,7 @@ test('every change keeps the entry as it was; a person reveals or restores a pre
 	ok(await ops.update(VERL, { path: 'Cloudflare/creator' }, { password: 'bad-SECRET' }));
 	ok(await ops.update(FRED, { path: 'Cloudflare/creator' }, { url: 'https://api.cloudflare.com' }));
 	ok(await ops.update(FRED, { path: 'Cloudflare/creator' }, { url: 'https://api.cloudflare.com' }));
-	let e = await ops.entry('Cloudflare/creator', undefined, {}, 'falcon-vault');
+	let e = await ops.entry('Cloudflare/creator', undefined, {}, 'fredbot-vault');
 	assert.equal(e.versions.length, 2, 'a save without changes keeps no version');
 	assert.deepEqual(
 		e.versions.map((v) => [v.version, v.changed]),
@@ -403,7 +403,7 @@ test('every change keeps the entry as it was; a person reveals or restores a pre
 	const now = (await onDisk(dir))['Cloudflare/creator'];
 	assert.equal(now.Password, 'old-SECRET');
 	assert.equal(now.URL, '', 'the whole version comes back');
-	e = await ops.entry('Cloudflare/creator', undefined, {}, 'falcon-vault');
+	e = await ops.entry('Cloudflare/creator', undefined, {}, 'fredbot-vault');
 	assert.equal(e.versions.length, 3, 'what it held before the restore is kept too');
 	assert.equal(
 		(await ops.restoreVersion(FRED, { path: 'Cloudflare/creator' }, 0)).code,
@@ -432,7 +432,7 @@ test('an entry keeps its History through renames and moves; History can be narro
 	await ops.reveal(FRED, { path: 'Services/resend' }, 'Password', 'reveal');
 	ok(await ops.createGroup(FRED, '', 'Email'));
 	ok(await ops.update(FRED, { path: 'Services/resend' }, { group: 'Email', title: 'resend-api' }));
-	const e = await ops.entry('Email/resend-api', undefined, {}, 'falcon-vault');
+	const e = await ops.entry('Email/resend-api', undefined, {}, 'fredbot-vault');
 	assert.deepEqual(
 		e.history.map((ev) => ev.action),
 		['edit_entry', 'reveal', 'create_entry']

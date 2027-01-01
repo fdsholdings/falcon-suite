@@ -1,0 +1,296 @@
+import type { Ctx } from '../app.js';
+import type { HomePage } from '../types.js';
+import type { GoalBoard, GoalChange } from '../../store/goals.js';
+import { h, dayTime, dotted, who } from '../dom.js';
+import { empty, section, sessionChip, itemLink } from '../parts.js';
+
+type Item = GoalBoard['goals'][number];
+
+const field = (label: string, value = '', required = false) => {
+	const input = h('textarea', { rows: 2, required, maxLength: 2000 }, value);
+	return { input, el: h('label', null, label, input) };
+};
+
+function controls(c: Ctx, g?: Item) {
+	const alert = h('p', { role: 'alert', class: 'fw-error' });
+	const save = async (i: GoalChange) => {
+		alert.textContent = '';
+		// The form is replaced when the board refreshes. Keep the mounted page, not the old card.
+		const page = alert.closest('.fw-page');
+		try {
+			await c.change({ ...i, ...(g ? { id: g.id, expected_version: g.version } : {}) });
+			if (
+				!page?.isConnected ||
+				c.signal.aborted ||
+				(i.action !== 'create' && i.action !== 'revise')
+			)
+				return;
+
+			// A new private outcome is unique for its agent. Revisions can change the title.
+			const titles = page.querySelectorAll<HTMLElement>('[data-goal-id]');
+			const title = Array.from(titles).find((node) =>
+				g
+					? node.dataset.goalId === g.id
+					: node.dataset.goalAgent === i.agent && node.textContent === i.outcome?.trim()
+			);
+			title?.closest('article')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+			title?.focus();
+		} catch (e) {
+			alert.textContent = (e as Error).message;
+		}
+	};
+	const action = (name: string, a: GoalChange['action']) =>
+		h('button', { type: 'button', on: { click: () => void save({ action: a }) } }, name);
+	if (g?.stage === 'suggested')
+		return h(
+			'div',
+			{ class: 'fw-goal-controls' },
+			action('Track', 'track'),
+			action('Later (1 day)', 'later'),
+			action('Dismiss', 'dismiss'),
+			alert
+		);
+	const outcome = field('Outcome', g?.outcome, true);
+	const success = field('Success condition', g?.success, true);
+	const restrictions = field('Restrictions (one per line)', g?.restrictions.join('\n'));
+	restrictions.input.maxLength = 8000;
+	const decision = field('Decision needed (clear once resolved)', g?.decision);
+	const next = field('Next safe step', g?.next);
+	const agent = h(
+		'select',
+		null,
+		...c.agents.map((id) => h('option', { value: 'agent:' + id }, who('agent:' + id)))
+	);
+	const project = h(
+		'select',
+		null,
+		h('option', { value: '' }, 'No project'),
+		...c.projects.map((p) => h('option', { value: p.id }, p.title))
+	);
+	const editor = h(
+		'details',
+		null,
+		h('summary', null, g ? 'Revise' : 'New goal'),
+		h(
+			'form',
+			{
+				class: 'fw-goal-form',
+				on: {
+					submit: (e) => {
+						e.preventDefault();
+						void save({
+							action: g ? 'revise' : 'create',
+							...(!g
+								? { agent: agent.value, ...(project.value ? { project_id: project.value } : {}) }
+								: {}),
+							outcome: outcome.input.value,
+							success: success.input.value,
+							restrictions: restrictions.input.value,
+							decision: decision.input.value,
+							...(next.input.value ? { next: next.input.value } : {})
+						});
+					}
+				}
+			},
+			!g ? h('label', null, 'Agent', agent) : null,
+			!g ? h('label', null, 'Related project', project) : null,
+			outcome.el,
+			success.el,
+			restrictions.el,
+			decision.el,
+			next.el,
+			h('button', { type: 'submit' }, g ? 'Save revision' : 'Create goal')
+		)
+	);
+	if (!g) return h('div', { class: 'fw-goal-controls' }, editor, alert);
+	const evidence = field('Evidence for this condition', '', true);
+	const receipt =
+		g.delivery && g.delivery !== 'confirmed'
+			? field('Independent delivery receipt', '', true)
+			: null;
+	return h(
+		'div',
+		{ class: 'fw-goal-controls' },
+		editor,
+		h(
+			'details',
+			null,
+			h('summary', null, 'Finish'),
+			g.decision
+				? h('p', null, 'Resolve the decision and save a revision first.')
+				: h(
+						'form',
+						{
+							class: 'fw-goal-form',
+							on: {
+								submit: (e) => {
+									e.preventDefault();
+									void save({
+										action: 'finish',
+										checked_success: g.success,
+										evidence: evidence.input.value,
+										...(receipt ? { receipt: receipt.input.value } : {})
+									});
+								}
+							}
+						},
+						h('p', null, 'Confirm: ', g.success),
+						evidence.el,
+						receipt?.el,
+						h('button', { type: 'submit' }, 'Verify and finish')
+					)
+		),
+		h(
+			'details',
+			null,
+			h('summary', null, 'Cancel goal'),
+			h('p', null, 'End tracking. This does not stop a running session.'),
+			action('Confirm cancellation', 'cancel')
+		),
+		alert
+	);
+}
+
+function card(c: Ctx, g: Item) {
+	const suggested = g.stage === 'suggested';
+	const active = g.stage === 'active';
+	const source = g.source;
+	return h(
+		'article',
+		{ class: 'fw-card fw-goal' },
+		h(
+			'p',
+			{ class: 'fw-meta' },
+			dotted(
+				suggested ? g.kind : g.stage,
+				who(g.owner, c.owner),
+				who(g.agent),
+				g.audience === 'owner-private' ? 'Private' : 'This conversation only',
+				suggested ? 'Expires ' + dayTime(g.expires) : null
+			)
+		),
+		h(
+			'h3',
+			{
+				class: 'fw-card-title',
+				tabIndex: active ? -1 : undefined,
+				'data-goal-id': active ? g.id : undefined,
+				'data-goal-agent': active && g.audience === 'owner-private' ? g.agent : undefined
+			},
+			g.outcome
+		),
+		g.reason ? h('p', null, h('strong', null, 'Why: '), g.reason) : null,
+		!suggested || g.reason ? h('p', null, h('strong', null, 'Success: '), g.success) : null,
+		g.restrictions.length
+			? h('p', null, h('strong', null, 'Restrictions: '), g.restrictions.join(' · '))
+			: null,
+		g.decision
+			? h('p', { class: 'fw-waiting' }, h('strong', null, 'Decision: '), g.decision)
+			: null,
+		g.delivery
+			? h(
+					'p',
+					{ class: g.delivery === 'confirmed' ? 'fw-meta' : 'fw-waiting' },
+					'Delivery: ',
+					g.delivery,
+					g.receipt ? ' · ' + g.receipt : null
+				)
+			: null,
+		h(
+			'p',
+			null,
+			h('strong', null, 'Next: '),
+			suggested && !g.reason ? 'Choose whether to track. No action is approved.' : g.next
+		),
+		h(
+			'p',
+			{ class: 'fw-meta' },
+			dotted(
+				g.last.change,
+				dayTime(g.last.at),
+				g.project_id
+					? itemLink(c, { kind: 'project', id: g.project_id, title: 'View project' })
+					: null
+			)
+		),
+		source ? sessionChip(c, source.session, source.at) : null,
+		h(
+			'details',
+			null,
+			h('summary', null, 'Evidence and history'),
+			g.evidence.length
+				? h(
+						'ul',
+						null,
+						g.evidence.map((x) => h('li', null, x))
+					)
+				: empty('No evidence yet.'),
+			h(
+				'ol',
+				null,
+				g.history.map((event) =>
+					h(
+						'li',
+						null,
+						dotted(dayTime(event.at), who(event.by, c.owner), event.change, event.detail),
+						event.source
+							? h(
+									'p',
+									{ class: 'fw-meta' },
+									sessionChip(c, event.source.session, event.source.at),
+									' · ',
+									event.source.message
+								)
+							: null
+					)
+				)
+			)
+		),
+		active || suggested ? controls(c, g) : null
+	);
+}
+
+export function goalSections(c: Ctx, d: HomePage) {
+	const local = {
+		...c,
+		owner: d.owner,
+		agents: d.agents,
+		projects: [...d.board.moving, ...d.board.waiting].filter((x) => x.kind === 'project')
+	};
+	return [
+		section(
+			'Goals',
+			d.goals.length,
+			{ dot: 'accent' },
+			h(
+				'p',
+				{ class: 'fw-meta' },
+				'Track outcomes across conversations. “This conversation” is OpenClaw’s session goal; Work never starts or resumes it.'
+			),
+			d.coverage ? h('p', { class: 'fw-banner', role: 'status' }, d.coverage) : null,
+			controls(local),
+			d.goals.length ? d.goals.map((g) => card(local, g)) : empty('No active goals.'),
+			d.past.length
+				? h(
+						'details',
+						null,
+						h('summary', null, 'Finished and cancelled'),
+						d.past.map((g) => card(local, g))
+					)
+				: null
+		),
+		section(
+			'Suggestions',
+			d.suggestions.length,
+			{ dot: 'muted' },
+			h(
+				'p',
+				{ class: 'fw-meta' },
+				'Tracking never approves an action. Later hides an idea for a day without extending its expiry.'
+			),
+			d.suggestions.length
+				? d.suggestions.map((g) => card(local, g))
+				: empty('No open suggestions.')
+		)
+	];
+}

@@ -197,7 +197,7 @@ const gmcli: ProviderModule = {
 		heading: 'gmcli',
 		identity: (a) => a.provider_id || 'Google Messages',
 		scopes: () => 'Local messages and contacts',
-		note: 'Link supervises gmcli sync --follow. The account command_prefix selects GMCLI_STORE and requests --read-only. This flag is overridable.'
+		note: 'Fredbot Tools supervises gmcli sync --follow. The account command_prefix selects GMCLI_STORE and requests --read-only. This flag is overridable.'
 	}
 };
 export default gmcli;

@@ -1,3 +1,4 @@
+import { goalSections } from './goals.js';
 import type { Ctx } from '../app.js';
 import { h, icon, ago, dayTime, dotted, who, count } from '../dom.js';
 import {
@@ -48,9 +49,10 @@ export async function homeView(c: Ctx) {
 			? h(
 					'p',
 					{ class: 'fw-banner', role: 'status' },
-					`Catching up on your work: ${catching.read} of ${catching.total} sessions read`
+					`Catching up on your work: ${catching.read} of ${catching.total} sessions read. Coverage is incomplete until all sessions are processed.`
 				)
 			: null,
+		goalSections(c, d),
 		section(
 			'Needs you',
 			d.needs_you.length,

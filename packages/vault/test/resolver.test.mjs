@@ -130,14 +130,14 @@ test('every id is one audit Event by the resolver, without values', async () => 
 		['resolve', 'Home-Assistant', 'ok'],
 		['resolve', 'Providers/nope', 'not_found']
 	]);
-	for (const f of readdirSync(join(dir, 'falcon-vault')).filter((f) => f.startsWith('audit.db')))
-		assert.doesNotMatch(readFileSync(join(dir, 'falcon-vault', f), 'latin1'), /SECRET/);
+	for (const f of readdirSync(join(dir, 'fredbot-vault')).filter((f) => f.startsWith('audit.db')))
+		assert.doesNotMatch(readFileSync(join(dir, 'fredbot-vault', f), 'latin1'), /SECRET/);
 });
 
 test('the resolver waits for the lock, and breaks a lock its holder left behind', async () => {
 	const dir = await vault();
-	mkdirSync(join(dir, 'falcon-vault'), { recursive: true });
-	const lock = join(dir, 'falcon-vault', 'vault.lock');
+	mkdirSync(join(dir, 'fredbot-vault'), { recursive: true });
+	const lock = join(dir, 'fredbot-vault', 'vault.lock');
 	// Held by a live process (this one): the resolver waits until it is released.
 	writeFileSync(
 		lock,
@@ -183,12 +183,15 @@ test('the state directory comes from OPENCLAW_STATE_DIR or the install location,
 	assert.equal(
 		locateStateDir(
 			{ HOME: '/home/x' },
-			'/home/x/.openclaw/extensions/falcon-vault/bin/resolve-secrets.mjs'
+			'/home/x/.openclaw/extensions/fredbot-vault/bin/resolve-secrets.mjs'
 		),
 		'/home/x/.openclaw'
 	);
 	assert.equal(
-		locateStateDir({}, '/var/oc/npm/node_modules/@fdsouvenir/falcon-vault/bin/resolve-secrets.mjs'),
+		locateStateDir(
+			{},
+			'/var/oc/npm/node_modules/@fdsouvenir/fredbot-vault/bin/resolve-secrets.mjs'
+		),
 		'/var/oc'
 	);
 	assert.equal(
@@ -214,7 +217,7 @@ test('UUID references survive renames and moves, track usages, and fail closed a
 			providers: {
 				vault: {
 					source: 'exec',
-					pluginIntegration: { pluginId: 'falcon-vault', integrationId: 'falcon-vault' }
+					pluginIntegration: { pluginId: 'fredbot-vault', integrationId: 'fredbot-vault' }
 				}
 			}
 		},
@@ -231,7 +234,7 @@ test('UUID references survive renames and moves, track usages, and fail closed a
 		return JSON.parse(result.stdout);
 	};
 	assert.equal((await resolve([id])).values[id], 'spaced-SECRET');
-	assert.equal((await ops.entry(entry.path, entry.uuid, config, 'falcon-vault')).usages.length, 2);
+	assert.equal((await ops.entry(entry.path, entry.uuid, config, 'fredbot-vault')).usages.length, 2);
 	await ops.update(
 		FRED,
 		{ path: entry.path, uuid: entry.uuid },
@@ -239,7 +242,7 @@ test('UUID references survive renames and moves, track usages, and fail closed a
 	);
 	await ops.renameGroup(FRED, 'Providers', 'Moved providers');
 	const movedPath = 'Moved providers/renamed & token';
-	const moved = await ops.entry(movedPath, entry.uuid, config, 'falcon-vault');
+	const moved = await ops.entry(movedPath, entry.uuid, config, 'fredbot-vault');
 	assert.equal(moved.reference, id);
 	assert.deepEqual(
 		moved.usages.map((u) => [u.field, u.stable]),

@@ -1,75 +1,74 @@
 import { DatabaseSync } from 'node:sqlite';
-import { chmodSync, existsSync, lstatSync, mkdirSync, renameSync } from 'node:fs';
+import { chmodSync, lstatSync, mkdirSync } from 'node:fs';
 import { dirname, isAbsolute } from 'node:path';
-import { SCHEMA, SCHEMA_VERSION } from './schema.js';
+import { SCHEMA, GOAL_TABLES, SCHEMA_VERSION } from './schema.js';
 
-/**
- * A Work 5 database (schema version 1 or 2) is set aside as `<file>.before-2`, untouched, and
- * 2.0 starts clean (spec §8). Returns the path it was moved to, or null.
- */
-export function setAsideWork5(file: string): string | null {
-	if (file === ':memory:' || !existsSync(file)) return null;
-	const db = new DatabaseSync(file);
-	const version = Number(
-		(db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-	);
-	if (version !== 1 && version !== 2) {
-		db.close();
-		return null;
+/** Reject unknown data before changing journal mode, permissions or schema. */
+function inspect(db: DatabaseSync) {
+	const version = Number(db.prepare('PRAGMA user_version').get()!.user_version);
+	if (version === 0) {
+		if (db.prepare("SELECT 1 FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' LIMIT 1").get())
+			throw new Error('Refusing to adopt a database Work did not create');
+	} else {
+		if (version !== 100 && version !== SCHEMA_VERSION)
+			throw new Error(
+				'Unsupported Work database schema version ' +
+					version +
+					'; keep the original store and restore the previous plugin.'
+			);
+		// Preparing (not executing) these projections checks the claimed format without reading rows.
+		db.prepare(
+			'SELECT p.id,p.outcome,p.version,c.last_seq,t.status,e.object_kind FROM project p,clerk_checkpoint c,task t,event e LIMIT 0'
+		);
+		db.prepare(
+			'SELECT j.id,m.value,i.session_key,r.request,a.outcomes FROM job j,meta m,item_session i,receipt r,timeline_entry a LIMIT 0'
+		);
+		if (version === SCHEMA_VERSION)
+			db.prepare(
+				'SELECT g.id,g.owner,g.agent,g.audience,g.state,g.version,s.scope FROM goal g,goal_source s LIMIT 0'
+			);
 	}
-	db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-	db.close();
-	let target = `${file}.before-2`;
-	for (let n = 2; existsSync(target); n++) target = `${file}.before-2.${n}`;
-	renameSync(file, target);
-	for (const suffix of ['-wal', '-shm'])
-		if (existsSync(file + suffix)) renameSync(file + suffix, target + suffix);
-	return target;
+	return version;
 }
 
-/**
- * Open (or create) the private Work database. `:memory:` is accepted for tests.
- * The file and its sidecars are owner-only; a database written by anything other than this
- * schema version is refused rather than adopted.
- */
+/** Open the private store or add the scoped tables to schema 100 in one transaction. */
 export function openWorkDatabase(file: string): DatabaseSync {
 	if (file !== ':memory:') {
 		if (!isAbsolute(file)) throw new Error('Work database path must be absolute');
 		mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
-		const stat = lstatSync(file, { throwIfNoEntry: false });
-		if (stat && (!stat.isFile() || stat.isSymbolicLink()))
-			throw new Error('Work database path is not a regular file');
+		for (const suffix of ['', '-wal', '-shm']) {
+			const stat = lstatSync(file + suffix, { throwIfNoEntry: false });
+			if (stat && !stat.isFile()) throw new Error('Work database path is not a regular file');
+		}
 	}
 	const db = new DatabaseSync(file);
-	if (file !== ':memory:') chmodSync(file, 0o600);
-	db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000;');
-	db.exec('PRAGMA foreign_keys=ON;');
-	const version = Number(
-		(db.prepare('PRAGMA user_version').get() as { user_version: number }).user_version
-	);
-	if (version === 0) {
-		const tables = (
-			db
-				.prepare(
-					"SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'"
-				)
-				.get() as { n: number }
-		).n;
-		if (tables !== 0) throw new Error('Refusing to adopt a database Work did not create');
-		db.exec('BEGIN IMMEDIATE');
-		try {
-			db.exec(SCHEMA);
-			db.exec(`PRAGMA user_version=${SCHEMA_VERSION}`);
-			db.exec('COMMIT');
-		} catch (error) {
-			db.exec('ROLLBACK');
-			throw error;
+	try {
+		const version = inspect(db);
+		if (file !== ':memory:') chmodSync(file, 0o600);
+		db.exec(
+			'PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA foreign_keys=ON;'
+		);
+		if (version !== SCHEMA_VERSION) {
+			db.exec('BEGIN IMMEDIATE');
+			try {
+				const current = inspect(db);
+				if (current !== SCHEMA_VERSION) {
+					db.exec(current === 100 ? GOAL_TABLES : SCHEMA);
+					db.exec('PRAGMA user_version=' + SCHEMA_VERSION);
+				}
+				db.exec('COMMIT');
+			} catch (error) {
+				db.exec('ROLLBACK');
+				throw error;
+			}
 		}
-	} else if (version !== SCHEMA_VERSION) {
-		throw new Error(`Unsupported Work database schema version ${version}`);
+		if (file !== ':memory:')
+			for (const suffix of ['-wal', '-shm']) {
+				if (lstatSync(file + suffix, { throwIfNoEntry: false })) chmodSync(file + suffix, 0o600);
+			}
+		return db;
+	} catch (error) {
+		db.close();
+		throw error;
 	}
-	if (file !== ':memory:')
-		for (const suffix of ['-wal', '-shm'])
-			if (lstatSync(file + suffix, { throwIfNoEntry: false })) chmodSync(file + suffix, 0o600);
-	return db;
 }

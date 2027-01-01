@@ -2,6 +2,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import { randomUUID } from 'node:crypto';
 import { openWorkDatabase } from './db.js';
 import { execute, type CommandDef } from './engine.js';
+import { Goals } from './goals.js';
 import { Views } from './views.js';
 import { jobCommands } from './commands/jobs.js';
 import { projectCommands } from './commands/projects.js';
@@ -23,6 +24,7 @@ export type TurnOutcome = {
 	kind: 'commit' | 'push' | 'pr' | 'release' | 'deploy' | 'message' | 'file' | 'config' | 'change';
 	label: string;
 	ref?: string;
+	delivery?: 'failed' | 'unknown' | 'confirmed';
 };
 
 export type ItemKind = 'task' | 'project' | 'job';
@@ -31,6 +33,7 @@ export type ItemKind = 'task' | 'project' | 'job';
 export class Work {
 	readonly db: DatabaseSync;
 	readonly views: Views;
+	readonly goals: Goals;
 	private readonly commands = new Map(COMMANDS.map((c) => [c.name, c]));
 
 	constructor(
@@ -40,6 +43,7 @@ export class Work {
 		private readonly clock: () => string = () => new Date().toISOString()
 	) {
 		this.db = openWorkDatabase(file);
+		this.goals = new Goals(this.db, this.clock);
 		this.views = new Views(this.db, owner, () => this.clock());
 	}
 
