@@ -27,6 +27,12 @@ function button(label: string, run: () => void, primary = false) {
 	return node;
 }
 
+function example(label: string, files: FileReport[], limit: number) {
+	const panel = el('details');
+	panel.append(el('summary', label), fileReport(files, limit));
+	return panel;
+}
+
 function fileReport(files: FileReport[], limit: number) {
 	const panel = el('div');
 	panel.append(el('p', `Workspace · ${limit.toLocaleString()} characters per file`, 'fc-caption'));
@@ -82,7 +88,7 @@ function providerText(report: ProviderReport) {
 	const description = {
 		disabled: 'Disabled in host settings.',
 		unknown: 'Unknown · no verified provider check.',
-		incomplete: 'Incomplete · provider reports ready, but learning and recall are unverified.',
+		incomplete: 'Provider ready · learning unknown · recall unknown.',
 		degraded: 'Degraded · review provider diagnostics.',
 		unavailable: 'Unavailable · check provider settings.'
 	}[report.status];
@@ -262,10 +268,12 @@ export function behaviorEditor(
 					el('pre', reviewed.block || 'No added behavior. Existing instructions remain in place.'),
 					el(
 						'p',
-						'Example: private chat, no project. Workspace text and provider content stay hidden. File inclusion varies by turn.',
+						'The same behavior applies across these examples. Project filters, audience and available tools are resolved at runtime. File contents stay hidden.',
 						'fc-caption'
 					),
-					fileReport(reviewed.files, reviewed.limit)
+					example('Private chat · owner', reviewed.files, reviewed.limit),
+					example('Shared chat', reviewed.shared, reviewed.limit),
+					example('Background · isolated job', reviewed.background, reviewed.limit)
 				);
 				preview.hidden = false;
 				status.textContent = reviewed.enabled

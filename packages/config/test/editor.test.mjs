@@ -196,6 +196,9 @@ test('reviewed changes cannot cross an agent, connection, edited draft or newer 
 	};
 	const proposal = await invoke('preview_behavior', draft);
 	assert.match(proposal.result.block, /Chief of Staff/);
+	assert.equal(proposal.result.files.find((x) => x.name === 'MEMORY.md').status, 'included');
+	assert.equal(proposal.result.shared.find((x) => x.name === 'MEMORY.md').status, 'excluded');
+	assert.equal(proposal.result.background.find((x) => x.name === 'MEMORY.md').status, 'included');
 	const save = { ...draft, preview: proposal.result.preview };
 	assert.equal((await invoke('behavior', { agent_id: 'beta' })).ok, false);
 	assert.equal((await invoke('save_behavior', { ...save, behavior: emptyBehavior })).ok, false);

@@ -76,6 +76,16 @@ type RuntimeConfigApi = {
  * path. Record the prior explicit/inherited value on enable, set "never", and
  * restore on disable. Existing operator changes are left alone.
  */
+function denied(config: unknown) {
+	type Policy = {
+		plugins?: { entries?: Record<string, { hooks?: { allowPromptModification?: boolean } }> };
+	};
+	return (
+		(config as Policy | undefined)?.plugins?.entries?.[PLUGIN_ID]?.hooks
+			?.allowPromptModification === false
+	);
+}
+
 async function syncContextInjection(
 	api: unknown,
 	store: SwitchStore,
@@ -84,6 +94,14 @@ async function syncContextInjection(
 ): Promise<void> {
 	const runtime = ((api as { runtime?: { config?: RuntimeConfigApi } }).runtime?.config ??
 		undefined) as RuntimeConfigApi | undefined;
+	if (enabled && (denied((api as { config?: unknown }).config) || denied(runtime?.current?.()))) {
+		// Restore a previously enabled agent when the operator withdraws this hook.
+		if (store.getContextInjectionPrior(agentId) !== undefined) {
+			await syncContextInjection(api, store, agentId, false);
+			store.set(agentId, false);
+		}
+		throw new Error('OpenClaw policy denies prompt modification. The prompt switch is off.');
+	}
 	if (!runtime?.current || typeof runtime.mutateConfigFile !== 'function') return;
 	const cfg = runtime.current();
 	const current = cfg?.agents?.entries?.[agentId]?.contextInjection;
@@ -98,6 +116,7 @@ async function syncContextInjection(
 		await runtime.mutateConfigFile({
 			afterWrite: { mode: 'auto' },
 			mutate(draft) {
+				if (denied(draft)) throw new Error('OpenClaw policy denies prompt modification.');
 				draft.agents ??= {};
 				draft.agents.entries ??= {};
 				draft.agents.entries[agentId] ??= {};

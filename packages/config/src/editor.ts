@@ -15,6 +15,8 @@ export type Preview = {
 	preview: string;
 	block: string;
 	files: FileReport[];
+	shared: FileReport[];
+	background: FileReport[];
 	limit: number;
 	enabled: boolean;
 };
@@ -126,11 +128,25 @@ export class BehaviorEditor {
 	preview(input: Draft, agentWorkspaceDir?: string, connection?: string): Preview {
 		const preview = this.token(input, connection);
 		const { enabled, memory } = this.store.getSettings(input.agent_id);
+		const options = {
+			agentWorkspaceDir,
+			memory,
+			behavior: input.behavior,
+			maxFileChars: this.limit
+		};
 		const { behaviorBlock, files } = renderPromptForContext(
-			{ agentId: input.agent_id, chatType: 'direct' },
-			{ agentWorkspaceDir, memory, behavior: input.behavior, maxFileChars: this.limit }
+			{ agentId: input.agent_id, chatType: 'direct', memoryAudience: { kind: 'owner-private' } },
+			options
 		);
-		return { preview, block: behaviorBlock, files, limit: this.limit, enabled };
+		const shared = renderPromptForContext(
+			{ agentId: input.agent_id, chatType: 'group' },
+			options
+		).files;
+		const background = renderPromptForContext(
+			{ agentId: input.agent_id, trigger: 'cron' },
+			options
+		).files;
+		return { preview, block: behaviorBlock, files, shared, background, limit: this.limit, enabled };
 	}
 
 	save(input: Draft & { preview: string }, connection?: string) {
