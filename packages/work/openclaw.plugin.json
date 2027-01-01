@@ -1,0 +1,37 @@
+{
+  "id": "fredbot-work",
+  "name": "Fredbot Work",
+  "description": "Private follow-through on outcomes, omissions and opportunities.",
+  "version": "0.1.0-dev.0",
+  "activation": {
+    "onStartup": true
+  },
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+      "mode": {
+        "type": "string",
+        "enum": [
+          "off",
+          "shadow",
+          "active"
+        ],
+        "default": "off",
+        "description": "Off by default. Shadow sends eligible context to the decision provider. Active also permits paid, tool-free analysis and private chat notices."
+      }
+    }
+  },
+  "controlUi": {
+    "entry": "dist/control-ui/f4e587e1d6920802f544c6a0312091a6daf2e3a3e0775be1fd8b1fe27c1c0565/index.js",
+    "styles": [
+      "dist/control-ui/f4e587e1d6920802f544c6a0312091a6daf2e3a3e0775be1fd8b1fe27c1c0565/index.css"
+    ]
+  },
+  "contracts": {
+    "conversationAccess": [
+      "read"
+    ],
+    "tools": []
+  }
+}

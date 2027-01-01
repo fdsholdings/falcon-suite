@@ -28,6 +28,7 @@ const [pkgName, channel, version, ...flags] = process.argv.slice(2);
 const publish = flags.includes('--publish');
 const check = flags.includes('--check');
 const IDENTITIES = {
+	work: { id: 'fredbot-work', name: 'Fredbot Work' },
 	link: { id: 'fredbot-tools', name: 'Fredbot Tools', legacy: 'falcon-link' },
 	vault: { id: 'fredbot-vault', name: 'Fredbot Vault', legacy: 'falcon-vault' },
 	config: { id: 'fredbot-config', name: 'Fredbot Config' }
@@ -47,7 +48,7 @@ if (
 	!/^\d+\.\d+\.\d+(-[0-9A-Za-z.]+)?$/.test(version ?? '')
 ) {
 	console.error(
-		'Usage: stage.mjs <vault|link|config> <preview|production> <semver> [--check|--publish]'
+		'Usage: stage.mjs <work|vault|link|config> <preview|production> <semver> [--check|--publish]'
 	);
 	process.exit(2);
 }
@@ -137,6 +138,15 @@ for (const file of [
 	...(pkgName === 'link' ? ['scripts/provision.mjs'] : [])
 ])
 	if (!files.has(file)) throw new Error(`Missing packaged file: ${file}`);
+if (
+	pkgName === 'work' &&
+	(built.legacyPluginIds?.length ||
+		built.contracts.tools?.length ||
+		!built.contracts.conversationAccess?.includes('read'))
+)
+	throw Error(
+		'Independent Work requires conversation read access and no execution tools or aliases.'
+	);
 if (identity.legacy) {
 	const tools = new Set(built.contracts.tools);
 	const prefix = identity.legacy.replace('-', '_');
