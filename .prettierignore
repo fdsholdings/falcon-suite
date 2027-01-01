@@ -1,7 +1,6 @@
 dist/
 packages/*/dist/
 .stitch/screens/
-packages/work/seed/
 *.db
 # Written by `openclaw plugins build`
 packages/*/openclaw.plugin.json
@@ -9,3 +8,6 @@ packages/*/package.json
 .stage/
 .openclaw-build/
 workers/*/worker-configuration.d.ts
+
+# Gateway temporary test workspaces
+/.openclaw/tmp/

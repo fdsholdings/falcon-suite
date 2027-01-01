@@ -21,7 +21,11 @@ export function provision(dir: string): Provision {
 }
 // Each CLI uses its own keyring password variable; Link's variable is the fallback.
 export function keyringPassword(variable: string) {
-	return process.env[variable] || process.env.FALCON_LINK_KEYRING_PASSWORD;
+	return (
+		process.env[variable] ||
+		process.env.FREDBOT_TOOLS_KEYRING_PASSWORD ||
+		process.env.FALCON_LINK_KEYRING_PASSWORD
+	);
 }
 // The home directory of a Link-created account's isolated CLI stores.
 export function accountHome(dir: string, id: string) {

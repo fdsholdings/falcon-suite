@@ -4,7 +4,8 @@ import { createFile, fileStamp, regularOrAbsent, replaceFile, sha256 } from './f
 import { loadDatabase, newDatabase, saveDatabase, type Kdbx } from './kdbx.js';
 import { withLock } from './lock.js';
 import { Rejection } from './model.js';
-import { DATA_DIR, DB_FILE, KEY_FILE, LOCK_FILE } from './paths.js';
+import { vaultDirectory } from './directory.js';
+import { DB_FILE, KEY_FILE, LOCK_FILE } from './paths.js';
 
 /** Startup failed (spec §3): the Vault tab shows this reason instead of a list. */
 export class VaultUnavailable extends Error {}
@@ -22,6 +23,7 @@ export class Vault {
 	readonly dbFile: string;
 	readonly keyFile: string;
 	readonly lockFile: string;
+	readonly dataDir: string;
 	private db: Kdbx | null = null;
 	private loadedHash: string | null = null;
 	private loadedStamp: string | null = null;
@@ -34,7 +36,8 @@ export class Vault {
 			throw new VaultUnavailable('The state directory must be absolute');
 		this.dbFile = path.join(stateDir, DB_FILE);
 		this.keyFile = path.join(stateDir, KEY_FILE);
-		this.lockFile = path.join(stateDir, DATA_DIR, LOCK_FILE);
+		this.dataDir = vaultDirectory(stateDir);
+		this.lockFile = path.join(this.dataDir, LOCK_FILE);
 	}
 
 	/**

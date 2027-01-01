@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Falcon Vault's SecretRef resolver: OpenClaw exec-provider protocol v1 (spec §5). OpenClaw
+// Fredbot Vault's SecretRef resolver: OpenClaw exec-provider protocol v1 (spec §5). OpenClaw
 // materializes this from the manifest's `secretProviderIntegrations` and runs it with the
 // Gateway's Node. Values are written to stdout only.
 import { fileURLToPath } from 'node:url';

@@ -312,7 +312,7 @@ const zoominfo: ProviderModule = {
 	identified: (a) => !!a.provider_id || !!a.external,
 	brief: {
 		heading: 'gtm',
-		note: 'For gtm accounts falcon_link_accounts returns no arguments or environment: gtm uses the one ZoomInfo sign-in saved on this Office.',
+		note: 'For gtm accounts fredbot_tools_accounts returns no arguments or environment: gtm uses the one ZoomInfo sign-in saved on this Office.',
 		identity: (a) =>
 			a.provider_id
 				? a.display_name

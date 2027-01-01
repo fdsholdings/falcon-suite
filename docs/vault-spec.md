@@ -1,18 +1,18 @@
-# Falcon Vault 5 — specification (draft)
+# Fredbot Vault 5 — specification (draft)
 
-Status: **approved by Fred**, revised credential-supply contract 2026-10-10. Screens: `.stitch/README.md` (Falcon Vault 5).
+Status: **approved**, revised credential-supply contract 2026-10-10. Screens: `.stitch/README.md` (Fredbot Vault 5).
 
-Settled before drafting (Fred, 2026-10-08):
+Settled before drafting (2026-10-08):
 
 1. Vault is its own KeePassXC vault, not a front end on OpenClaw's shared secret store.
 2. Agents retrieve credentials directly for authorized jobs; protected SecretRefs remain preferred
    when an integration already supports them. No approval tiers or executor grants, one entry kind.
 3. Kept from 4.4: audit history, group management, an agent tool. Recovery snapshots are out.
 4. Agents may store a password they chose themselves: create-only, never overwriting (§7).
-   Revised 2026-11-09 (Fred): agents may also update an entry in place and move it to the Recycle
+   Revised 2026-11-09: agents may also update an entry in place and move it to the Recycle
    Bin (§7); deleting forever stays with a person.
 5. The plugin reads and writes the database itself with a JavaScript KDBX library. `keepassxc-cli`
-   is not a prerequisite, and agents use the `falcon_vault` tool, not the CLI. Installing the
+   is not a prerequisite, and agents use the `fredbot_vault` tool, not the CLI. Installing the
    plugin is the whole install.
 
 ## 1. Purpose
@@ -50,26 +50,26 @@ every entry. Per-person permissions are out of scope.
 - The database is `<state>/passwords.kdbx`, unlocked by the key file `<state>/vault.key`. There is
   no master password, no unlock prompt and no
   lock button. Filesystem ownership protects the key.
-- These locations are fixed. Feature plugins take no config in this SDK, as with Work.
+- These locations are fixed. The compatibility setting controls tool names, not storage. An upgraded instance keeps the original lock and audit directory; see [migration](suite-rebrand.md).
 - **Provisioning is invisible.** On start, an existing database is opened as it is, and no entry
   is rewritten. If there is neither a database nor a key, the plugin creates both. A key without a
   database, or a database without a key, is an error. The plugin never overwrites either file.
 - **No host prerequisites.** The plugin reads and writes KDBX 4 with `kdbxweb` (the library behind
   KeeWeb), plus a WebAssembly Argon2 for databases that use it. A database the plugin creates is
-  KDBX 4 with Argon2id. Checked 2026-10-08 on a copy of Verl's database (KDBX 4.1, AES-KDF, 108
+  KDBX 4 with Argon2id. Checked 2026-10-08 on a test database (KDBX 4.1, AES-KDF, 108
   entries): the library opened it with the key file, added an entry and saved, and
   `keepassxc-cli` 2.7.6 read the result with every entry intact.
 - If startup fails, the Vault tab says **Vault unavailable** and why. It never shows an empty list in that case.
   Gateway service health carries the same reason.
 - **One writer at a time.** Every operation, and every resolver run, holds an exclusive lock on
-  `<state>/falcon-vault/vault.lock`. A change is saved to a private temporary file, which is fsynced
+  `<state>/fredbot-vault/vault.lock`. A change is saved to a private temporary file, which is fsynced
   and renamed over the original, and then the directory is fsynced. A failed change leaves the
   original untouched.
 - **Edits made outside the plugin are respected.** The KeePassXC desktop app may also have the file
   open. Before every save, the plugin checks that the file on disk is still the one it loaded. If it
   changed, the plugin reloads it and applies the change again, so an outside edit is never
   overwritten.
-- The plugin's own data lives in `<state>/falcon-vault/`: the lock and `audit.db`. Nothing else.
+- The plugin's own data lives in `<state>/fredbot-vault/`: the lock and `audit.db`. Nothing else.
 
 ## 4. Entries and groups
 
@@ -86,7 +86,7 @@ every entry. Per-person permissions are out of scope.
 - **Removing an entry asks you to type its title**, and the button stays disabled until the text
   matches exactly. A removed entry goes to the database's Recycle Bin, as KeePassXC does, and the
   Recycle Bin is shown as an ordinary group, so a mistaken removal is undone by moving the entry
-  back. Verl's database has its Recycle Bin enabled.
+  back. The test database had its Recycle Bin enabled.
 - Renaming or moving warns for path-based **Usages** (§5); removing warns for all Usages.
   Vault never rewrites config to follow a moved entry.
 
@@ -97,9 +97,9 @@ every entry. Per-person permissions are out of scope.
   holds no file path:
 
   ```json
-  "secrets": { "providers": { "keepassxc": {
+  "secrets": { "providers": { "fredbot-vault": {
     "source": "exec",
-    "pluginIntegration": { "pluginId": "falcon-vault", "integrationId": "falcon-vault" }
+    "pluginIntegration": { "pluginId": "fredbot-vault", "integrationId": "fredbot-vault" }
   } } }
   ```
 
@@ -131,7 +131,7 @@ every entry. Per-person permissions are out of scope.
   the Vault tab. These are Control UI actions that require `operator.write`. No agent tool exists
   for them.
 - **The Gateway runtime** receives values through the resolver, to use config credentials.
-- **Agents explicitly retrieve a field** through `falcon_vault` action `retrieve` (§7). Values reach
+- **Agents explicitly retrieve a field** through `fredbot_vault` action `retrieve` (§7). Values reach
   the model provider, session transcripts and subsequent tool arguments. Task authorization still
   governs actions; possession is not permission. Existing platform tool permissions still apply.
 - A revealed value hides again after 15 seconds, and is cleared when the UI disconnects.
@@ -145,7 +145,7 @@ upstream. Rotate it at the provider if it was exposed.
 
 ## 7. Agent tool
 
-One tool, `falcon_vault`, with these actions:
+One tool, `fredbot_vault`, with these actions:
 
 - `list` — paths of groups and entries, optionally under a group or matching a search. For each
   entry: its UserName and URL, which fields are set, its Reference (or why it has none), and
@@ -184,10 +184,10 @@ groups: those stay with a person in the Vault tab.
 
 ## 8. Audit history
 
-Revised 2026-11-09 (Fred): one History for the whole Vault, previous versions, strict audit for
+Revised 2026-11-09: one History for the whole Vault, previous versions, strict audit for
 agents.
 
-- `<state>/falcon-vault/audit.db`: append-only and STRICT. Triggers reject updates and deletes.
+- `<state>/fredbot-vault/audit.db`: append-only and STRICT. Triggers reject updates and deletes.
 - One Event per operation attempt and its outcome: action, path, actor (`person:<id>`,
   `agent:<id>` or `resolver`), time, outcome. No values, ever.
 - Resolver reads are recorded too, one Event per id, so a person can see when config last used an
@@ -221,11 +221,11 @@ read or restore previous versions.
 
 ## 9. The human's view
 
-Designed in Stitch on OpenClaw's own theme (`.stitch/README.md`, Falcon Vault 5). Like Work, the
+Designed in Stitch on OpenClaw's own theme (`.stitch/README.md`, Fredbot Vault 5). Like Work, the
 page uses the Control UI's theme variables only, so it follows OpenClaw's light/dark setting.
 
-- **Branding:** the sidebar says **Falcon Vault**, following the suite-wide rule in `README.md`.
-  The page heading is **Falcon Vault v<version>**, using this plugin's release version supplied
+- **Branding:** the sidebar says **Fredbot Vault**, following the suite-wide rule in `README.md`.
+  The page heading is **Fredbot Vault v<version>**, using this plugin's release version supplied
   by staging. Prereleases show the suffix (`vpreview.38`); stable releases show the full version
   (`v5.0.0`). The version is not part of the sidebar label.
 - **Header:** the branded, versioned heading, then only **New group** (quiet) and **New entry** (primary). Below it, one
@@ -260,10 +260,7 @@ page uses the Control UI's theme variables only, so it follows OpenClaw's light/
 
 ## 10. Persistence and packaging
 
-- Package `@fdsouvenir/falcon-vault`, plugin id `falcon-vault`, in `packages/vault`. Production starts its independent version line at 1.0.0. Since
-  2026-11-16 preview and production are ClawHub tags (`preview`, `latest`) on this one listing;
-  the retired `@fdsouvenir/falcon-vault-preview` listing keeps its 5.x preview history. Release
-  staging sets the published version without changing the source development version.
+- Package `@fdsouvenir/fredbot-vault`, plugin id `fredbot-vault`, in `packages/vault`. The new listing uses separate preview and production tags. Staging sets the published version without changing the source development version.
 - A feature contract shared by the backend, the agent tool and the native UI. UI-only operations
   (reveal, copy, write actions) have no `tool` declaration.
 - The database is opened inside the Gateway process and kept loaded between operations. The
@@ -292,22 +289,6 @@ These are written fresh where they're needed. No 4.x files are copied.
 - Immutable audit table enforced by triggers.
 - Bounded resolver input: 16 KiB, 50 ids, and only the fields the protocol defines.
 
-## 13. Switchover on Verl (runbook, not code)
+## 13. Upgrades
 
-1. Check the live database for 4.x JSON-envelope entries, created by agents under executor grants.
-   Each one is converted to a plain entry by hand or removed. Vault 5 reads them as plain text.
-2. Install `falcon-vault`. Turn off Falcon Dash's Vault module so there's one `falcon_vault` tool
-   and one Vault tab. Retire the `keepassxc` CLI skill (`~/.openclaw/skills/keepassxc`), so agents
-   use the tool.
-3. Replace `secrets.providers.keepassxc` with the `pluginIntegration` block in §5. The seven
-   existing SecretRefs keep `provider: "keepassxc"` and need no edits.
-4. Run `openclaw secrets audit --check --allow-exec` and then `openclaw secrets reload`, and check
-   that every ref resolves.
-5. Keep `falcon-dash/bin/keepassxc-secret-resolver.cjs` until step 4 passes. Falcon Dash's 4.x
-   audit history and policy are not carried over.
-
-## 14. Open for Fred
-
-1. **Password generator** in the new-entry form? Small, but it isn't in 4.4.
-2. **Provider alias.** The plan above keeps `keepassxc` so no refs change. Renaming it to
-   `falcon-vault` is cleaner, but means editing all seven refs at switchover.
+See [release notes and migration](suite-rebrand.md). Never run two Vault services. Migrate provider ownership before startup; retain provider aliases, the database, key, audit history and lock. Older 4.x JSON envelopes and executor grants are not supported by this migration. Review them separately before replacing an older deployment.

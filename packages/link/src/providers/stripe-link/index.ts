@@ -15,8 +15,8 @@ import ui from './ui.js';
 // `link-cli auth status --interval`, which saves the sign-in. The sign-in goes to a file of its
 // own first and replaces the account's file only once Link has confirmed the account.
 //
-// The name shown in the Link app when the person approves ("Falcon Link on <computer>").
-const CLIENT_NAME = 'Falcon Link';
+// The name shown in the Link app when the person approves ("Fredbot Tools on <computer>").
+const CLIENT_NAME = 'Fredbot Tools';
 // link-cli's own wait, in seconds; the sign-in expires with it.
 const WINDOW = 15 * 60;
 // Each of these takes over from the saved sign-in file in link-cli (cli.tsx); never inherited.
@@ -131,7 +131,7 @@ async function complete(host: Host, l: Login, a: Account, pending: string) {
 		if (!me)
 			throw new PublicError(
 				'stripe_link_identity_failed',
-				"Stripe Link signed in, but Link couldn't confirm the account. Start again."
+				"Stripe Link signed in, but Fredbot Tools couldn't confirm the account. Start again."
 			);
 		const prior = l.prior;
 		if (
@@ -368,7 +368,7 @@ const stripeLink: ProviderModule = {
 	identified: (a) => !!a.provider_id || !!a.external,
 	brief: {
 		heading: 'link-cli',
-		note: 'For link-cli accounts falcon_link_accounts also returns a command_prefix that selects the account, and the source actions (financial data) separately from the scopes.',
+		note: 'For link-cli accounts fredbot_tools_accounts also returns a command_prefix that selects the account, and the source actions (financial data) separately from the scopes.',
 		identity: (a) =>
 			a.email
 				? a.display_name

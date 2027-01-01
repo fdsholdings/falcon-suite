@@ -10,7 +10,7 @@ const labels = Object.fromEntries(
 
 const ui: ProviderUi = {
 	id: 'stripe-link',
-	// Stripe's consumer wallet is called Link; "Stripe Link" keeps it apart from Falcon Link.
+	// Stripe's consumer wallet is called Link; "Stripe Link" keeps it apart from Fredbot Tools.
 	name: 'Stripe Link',
 	group: 'payments',
 	cli: 'link-cli',
@@ -22,7 +22,7 @@ const ui: ProviderUi = {
 		lead: 'Settings → Apps and agents in your Link account at ',
 		links: [{ label: 'app.link.com', href: 'https://app.link.com' }]
 	}),
-	remove_note: () => 'Removing also signs Falcon Link out of this Link account.',
+	remove_note: () => 'Removing also signs Fredbot Tools out of this Link account.',
 	// Found in link-cli's own store; the address is known after the first check.
 	title: (a) => (a.email ? null : 'Stripe Link account (not checked yet)'),
 	access: { labels }

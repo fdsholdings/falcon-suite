@@ -3,7 +3,7 @@ import { chmodSync, lstatSync, mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
 
 /**
- * Audit history (spec §8): `<state>/falcon-vault/audit.db`, append-only and STRICT. Triggers reject
+ * Audit history (spec §8): `<state>/fredbot-vault/audit.db`, append-only and STRICT. Triggers reject
  * updates and deletes. One Event per operation attempt and its outcome. No values, ever: `detail`
  * holds only names (which fields changed, where an entry moved, why an agent asked).
  */
@@ -22,9 +22,9 @@ CREATE INDEX events_path ON events (path, id);
 CREATE INDEX events_actor ON events (actor, id);
 CREATE INDEX events_key ON events (idempotency_key) WHERE idempotency_key IS NOT NULL;
 CREATE TRIGGER events_no_update BEFORE UPDATE ON events
-	BEGIN SELECT RAISE(ABORT, 'Falcon Vault audit history is append-only'); END;
+	BEGIN SELECT RAISE(ABORT, 'Fredbot Vault audit history is append-only'); END;
 CREATE TRIGGER events_no_delete BEFORE DELETE ON events
-	BEGIN SELECT RAISE(ABORT, 'Falcon Vault audit history is append-only'); END;
+	BEGIN SELECT RAISE(ABORT, 'Fredbot Vault audit history is append-only'); END;
 `;
 const SCHEMA_VERSION = 1;
 
@@ -66,7 +66,7 @@ export class Audit {
 		mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
 		const stat = lstatSync(file, { throwIfNoEntry: false });
 		if (stat && (!stat.isFile() || stat.isSymbolicLink()))
-			throw new Error('Falcon Vault audit path is not a regular file');
+			throw new Error('Fredbot Vault audit path is not a regular file');
 		this.db = new DatabaseSync(file);
 		chmodSync(file, 0o600);
 		// The resolver writes from its own process, so WAL with a busy timeout.
@@ -90,7 +90,7 @@ export class Audit {
 				throw error;
 			}
 		} else if (version !== SCHEMA_VERSION)
-			throw new Error(`Unsupported Falcon Vault audit schema version ${version}`);
+			throw new Error(`Unsupported Fredbot Vault audit schema version ${version}`);
 	}
 
 	record(e: {

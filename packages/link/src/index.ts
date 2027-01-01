@@ -1,3 +1,5 @@
+import { getToolPluginMetadata, toolPluginMetadataSymbol } from 'openclaw/plugin-sdk/tool-plugin';
+import { toolsDirectory } from './state.js';
 import {
 	defineFeaturePlugin,
 	type FeatureInvocationContext
@@ -5,10 +7,10 @@ import {
 import { getPluginRuntimeGatewayRequestScope } from 'openclaw/plugin-sdk/plugin-runtime';
 import path from 'node:path';
 import { accountBrief } from './brief.js';
-import { contract } from './contract.js';
+import { contract, legacyTools } from './contract.js';
 import { overview } from './status.js';
 import { LinkService } from './service.js';
-import { PLUGIN_ID } from './identity.js';
+import { LEGACY_ID, PLUGIN_ID } from './identity.js';
 import { PROVIDERS } from './providers/index.js';
 import { BASE_SCOPES } from './providers/ui.js';
 
@@ -17,7 +19,7 @@ const shared = (sessionKey: string) =>
 	/^agent:[^:]+:[^:]+:(?:group|channel|room):/.test(sessionKey);
 function person(context: FeatureInvocationContext): string {
 	if (context.source !== 'session-action')
-		throw new Error('This operation requires the signed-in Link page.');
+		throw new Error('This operation requires the signed-in Fredbot Tools page.');
 	const client = (getPluginRuntimeGatewayRequestScope()?.client ?? context.action.client) as any;
 	if (!client || client.invalidated || client.internal?.syntheticClient)
 		throw new Error('A signed-in operator is required.');
@@ -27,20 +29,21 @@ function person(context: FeatureInvocationContext): string {
 		'gateway-owner'
 	);
 }
-export default defineFeaturePlugin({
+const feature = defineFeaturePlugin({
 	contract,
-	name: 'Falcon Link',
+	name: 'Fredbot Tools',
 	description: 'Connect and maintain known integrations.',
 	setup(api) {
 		let link: LinkService | undefined;
 		const ready = () => {
-			if (!link) throw new Error('Falcon Link is starting. Try again shortly.');
+			if (!link) throw new Error('Fredbot Tools is starting. Try again shortly.');
 			return link;
 		};
 		api.registerService({
 			id: PLUGIN_ID,
 			start(ctx) {
-				link = new LinkService(path.join(ctx.stateDir, PLUGIN_ID));
+				if (link) return;
+				link = new LinkService(toolsDirectory(ctx.stateDir));
 				link.resume();
 			},
 			stop() {
@@ -126,3 +129,65 @@ export default defineFeaturePlugin({
 		};
 	}
 });
+
+// Declare the aliases for static policy checks, but expose them only for a legacy store.
+// Reuse the SDK's factory (validation, caller context, admission, cancellation and call ID).
+// The oldest supported SDK has no isToolAvailable; null is supported by both generations.
+const metadata = getToolPluginMetadata(feature)!;
+metadata.configSchema = {
+	type: 'object',
+	additionalProperties: false,
+	properties: {
+		legacyTools: {
+			type: 'boolean',
+			description:
+				'Enable previous tool names during the compatibility release. Defaults to existing legacy stores only.'
+		}
+	}
+};
+
+for (const tool of [...metadata.tools]) {
+	const name = legacyTools[tool.name];
+	if (name) metadata.tools.push({ ...tool, name });
+}
+const plugin: typeof feature = {
+	...feature,
+	configSchema: { jsonSchema: metadata.configSchema },
+	register(api) {
+		let stateDir: string | undefined;
+		const registerService: typeof api.registerService = (service) => {
+			if (service.id !== PLUGIN_ID) return api.registerService(service);
+			api.registerService({
+				...service,
+				start(ctx) {
+					stateDir = ctx.stateDir;
+					return service.start(ctx);
+				}
+			});
+		};
+		const registerTool: typeof api.registerTool = (factory, options) => {
+			api.registerTool(factory, options);
+			const name = options?.name && legacyTools[options.name];
+			if (!name || typeof factory !== 'function') return;
+			api.registerTool(
+				(context) => {
+					const root =
+						stateDir ?? api.runtime?.state?.resolveStateDir?.() ?? process.env.OPENCLAW_STATE_DIR;
+					const upgraded = root && path.basename(toolsDirectory(root)) === LEGACY_ID;
+					if (!(api.pluginConfig?.legacyTools ?? upgraded)) return null;
+					const tool = factory(context);
+					return tool && !Array.isArray(tool) ? { ...tool, name } : null;
+				},
+				{ ...options, name }
+			);
+		};
+		return feature.register(
+			Object.create(api, {
+				registerService: { value: registerService },
+				registerTool: { value: registerTool }
+			})
+		);
+	}
+};
+Object.defineProperty(plugin, toolPluginMetadataSymbol, { value: metadata });
+export default plugin;

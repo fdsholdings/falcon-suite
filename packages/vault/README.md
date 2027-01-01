@@ -1,4 +1,4 @@
-# Falcon Vault
+# Fredbot Vault
 
 **Credentials for your agents and OpenClaw, in your own KeePassXC database** — for
 [OpenClaw](https://openclaw.ai).
@@ -10,11 +10,11 @@ they already hold, and ask for missing ones.
 
 ## What you get
 
-- A native **Falcon Vault** page in the Control UI that follows your theme, light or dark: groups,
+- A native **Fredbot Vault** page in the Control UI that follows your theme, light or dark: groups,
   search across every entry, and an entry pane where you reveal (it hides again after 15
   seconds) or copy a password, edit in place, and see which OpenClaw settings use the entry.
-  The sidebar says **Falcon Vault**; the heading adds this plugin's release version, for example
-  **Falcon Vault vpreview.38** or **Falcon Vault v5.0.0**, following the suite branding standard.
+  The sidebar says **Fredbot Vault**; the heading adds this plugin's release version, for example
+  **Fredbot Vault vpreview.38** or **Fredbot Vault v5.0.0**, following the suite branding standard.
 - **Needs a value** — credentials your agents asked for. Fill one in and the agent's session is
   told it is ready (never the value).
 - **Recycle Bin**, as in KeePassXC: removing an entry is undone by moving it back.
@@ -25,7 +25,7 @@ they already hold, and ask for missing ones.
   default). Reveal an earlier password, or restore a version in one click.
 - A SecretRef **resolver**, declared by the plugin, so `openclaw.json` holds no file path.
 
-Agents get one tool, `falcon_vault`: `list`, `get`, `store` (a credential the agent already holds,
+Agents get one tool, `fredbot_vault`: `list`, `get`, `store` (a credential the agent already holds,
 create-only, never echoed back), `update` (change an existing entry's fields in place, or move it to
 another group, for example after rotating a credential), `recycle` (move an entry to the Recycle
 Bin), `request` (ask you for one) and `withdraw` (take back a request that is no longer needed). `retrieve` (path, optional field, optional uuid for duplicate paths) immediately returns one field,
@@ -45,12 +45,14 @@ schema-invalid calls are rejected by OpenClaw before Vault runs.
 
 ## Install
 
+**Replacing an earlier installation?** Follow the [offline migration guide](https://github.com/fdsholdings/fredbot-suite/blob/main/docs/suite-rebrand.md) before startup. Keep existing provider aliases and SecretRefs. Set their integration's plugin and integration IDs to `fredbot-vault`. The resolver and plugin use the existing lock and audit directory on upgrades; the paths below are fresh-install defaults. Never run both versions together.
+
 ```sh
-openclaw plugins install clawhub:@fdsouvenir/falcon-vault
+openclaw plugins install clawhub:@fdsouvenir/fredbot-vault
 ```
 
 Early builds for testing are on the preview channel of the same listing:
-`openclaw plugins install clawhub:@fdsouvenir/falcon-vault@preview`.
+`openclaw plugins install clawhub:@fdsouvenir/fredbot-vault@preview`.
 
 The Vault page is native Control UI: turn on **Settings → Labs → Custom plugin UI**
 (`gateway.controlUi.experimental.customPlugins: true`).
@@ -58,14 +60,14 @@ The Vault page is native Control UI: turn on **Settings → Labs → Custom plug
 To resolve config credentials from Vault, add a provider that points at the plugin:
 
 ```json
-"secrets": { "providers": { "falcon-vault": {
+"secrets": { "providers": { "fredbot-vault": {
   "source": "exec",
-  "pluginIntegration": { "pluginId": "falcon-vault", "integrationId": "falcon-vault" }
+  "pluginIntegration": { "pluginId": "fredbot-vault", "integrationId": "fredbot-vault" }
 } } }
 ```
 
 Use an entry's “⋯” menu → **Copy config reference** to copy the complete SecretRef:
-`{ "source": "exec", "provider": "falcon-vault", "id": "entry/<uuid>" }`.
+`{ "source": "exec", "provider": "fredbot-vault", "id": "entry/<uuid>" }`.
 The UUID is the entry's existing KeePass UUID encoded as base64url without padding (22 characters),
 not a new identifier. It works with any title or folder name, including spaces, and survives
 renaming or moving the entry or its folders. Append `:UserName` (or `:Password`, `:URL`, `:Notes`,
@@ -91,7 +93,7 @@ Requires OpenClaw 2026.9.6 or later.
   readable only by the Gateway's user (Vault creates them that way). An existing database is opened as it is. If neither file
   exists, Vault creates both (KDBX 4, Argon2id); if only one exists, Vault reports it and creates
   nothing.
-- `falcon-vault/` — the lock that keeps one writer at a time (the Vault tab, agents and the
+- `fredbot-vault/` — the lock that keeps one writer at a time (the Vault tab, agents and the
   resolver), and `audit.db`, the history. History is append-only and holds names, never values.
   Changes saved by the KeePassXC desktop app are noticed before every save and never overwritten.
 

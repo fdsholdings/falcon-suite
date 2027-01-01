@@ -1,17 +1,34 @@
 #!/usr/bin/env node
 // Operator-only, local provisioning. No UI operation accepts application configuration.
-import { readFileSync, writeFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, renameSync, statSync, lstatSync } from 'node:fs';
 import { randomUUID, randomBytes } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-const [dir, source] = process.argv.slice(2);
-if (!dir || !source || !path.isAbsolute(dir) || !path.isAbsolute(source)) {
+const [requested, source] = process.argv.slice(2);
+if (!requested || !source || !path.isAbsolute(requested) || !path.isAbsolute(source)) {
 	console.error(
 		'Usage: node scripts/provision.mjs <absolute-plugin-state-directory> <absolute-config-json>'
 	);
 	process.exit(2);
 }
 try {
+	const pluginId = 'fredbot-tools',
+		legacy = 'falcon-link';
+	const root = path.dirname(path.resolve(requested));
+	const current = path.join(root, pluginId),
+		previous = path.join(root, legacy);
+	if (![pluginId, legacy].includes(path.basename(path.resolve(requested))))
+		throw new Error('Provision the named Fredbot Tools state directory.');
+	const dirs = [current, previous].filter((d) => {
+		const stat = lstatSync(d, { throwIfNoEntry: false });
+		if (stat && !stat.isDirectory()) throw new Error('Invalid Fredbot Tools state directory.');
+		return stat;
+	});
+	if (dirs.length > 1)
+		throw new Error(
+			'Conflicting Fredbot Tools stores. Restore a single state directory before provisioning.'
+		);
+	const dir = dirs[0] ?? current;
 	const input = JSON.parse(readFileSync(source, 'utf8'));
 	const target = path.join(dir, 'provision.json');
 	let existing = {};
@@ -93,21 +110,25 @@ try {
 	let accounts = [];
 	try {
 		const data = JSON.parse(readFileSync(path.join(dir, 'accounts.json'), 'utf8'));
-		accounts = Array.isArray(data?.accounts) ? data.accounts : [];
+		if (data?.version !== 1 || !Array.isArray(data.accounts))
+			throw new Error('Unsupported Tools account registry; no keyring changes were made.');
+		accounts = data.accounts;
 	} catch (e) {
 		if (e.code !== 'ENOENT') throw e;
 	}
-	const pluginId = path.basename(dir);
-	if (pluginId !== 'falcon-link')
-		throw new Error('Provision the named Falcon Link plugin state directory.');
+	if (config.plugins?.entries?.[legacy])
+		throw new Error('Migrate the plugin configuration before provisioning.');
 	const settings = [];
 	for (const [name, provider, label] of [
 		['GOG_KEYRING_PASSWORD', 'google', 'Google'],
 		['M365CLI_KEYRING_PASSWORD', 'microsoft', 'Microsoft']
 	]) {
 		if (present(name)) continue;
-		if (present('FALCON_LINK_KEYRING_PASSWORD')) {
-			settings.push({ path: 'env.vars.' + name, value: vars.FALCON_LINK_KEYRING_PASSWORD });
+		if (present('FREDBOT_TOOLS_KEYRING_PASSWORD') || present('FALCON_LINK_KEYRING_PASSWORD')) {
+			settings.push({
+				path: 'env.vars.' + name,
+				value: vars.FREDBOT_TOOLS_KEYRING_PASSWORD || vars.FALCON_LINK_KEYRING_PASSWORD
+			});
 			continue;
 		}
 		if (accounts.some((a) => a?.provider === provider && !a.external && a.state !== 'disconnected'))
@@ -116,35 +137,35 @@ try {
 			);
 		settings.push({ path: 'env.vars.' + name, value: randomBytes(32).toString('base64url') });
 	}
-	mkdirSync(dir, { recursive: true, mode: 0o700 });
-	const batch = path.join(dir, `.environment-${randomUUID()}.json`);
-	writeFileSync(
-		batch,
-		JSON.stringify([
-			...settings,
-			{ path: `plugins.entries.${pluginId}.hooks.allowConversationAccess`, value: true }
-		]),
-		{ mode: 0o600 }
-	);
-	try {
-		execFileSync('openclaw', ['config', 'set', '--batch-file', batch], {
-			stdio: ['ignore', 'pipe', 'pipe'],
-			timeout: 45000
+	if (config.plugins?.entries?.[pluginId]?.hooks?.allowConversationAccess === undefined)
+		settings.push({
+			path: `plugins.entries.${pluginId}.hooks.allowConversationAccess`,
+			value: true
 		});
-	} catch {
-		throw new Error(
-			'Office environment provisioning failed; private CLI diagnostics were not exposed.'
-		);
-	} finally {
-		const { unlinkSync } = await import('node:fs');
-		unlinkSync(batch);
+	mkdirSync(dir, { recursive: true, mode: 0o700 });
+	if (settings.length) {
+		const batch = path.join(dir, `.environment-${randomUUID()}.json`);
+		writeFileSync(batch, JSON.stringify(settings), { mode: 0o600 });
+		try {
+			execFileSync('openclaw', ['config', 'set', '--batch-file', batch], {
+				stdio: ['ignore', 'pipe', 'pipe'],
+				timeout: 45000
+			});
+		} catch {
+			throw new Error(
+				'Office environment provisioning failed; private CLI diagnostics were not exposed.'
+			);
+		} finally {
+			const { unlinkSync } = await import('node:fs');
+			unlinkSync(batch);
+		}
 	}
 
 	const tmp = path.join(dir, `.provision-${randomUUID()}`);
 	writeFileSync(tmp, JSON.stringify(next), { mode: 0o600 });
 	renameSync(tmp, target);
 	console.log(
-		'Operator configuration merged. GOG_KEYRING_PASSWORD and M365CLI_KEYRING_PASSWORD are set in the Office environment and the account hook is enabled. Restart the Gateway and verify through the agent command tool.'
+		'Operator configuration merged. GOG_KEYRING_PASSWORD and M365CLI_KEYRING_PASSWORD are set in the Office environment and any existing account hook policy was preserved. Restart the Gateway and verify through the agent command tool.'
 	);
 } catch (e) {
 	console.error(e instanceof SyntaxError ? 'Invalid configuration JSON.' : e.message);
