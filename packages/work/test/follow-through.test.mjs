@@ -43,7 +43,7 @@ const cases = [
 	],
 	['What time is the appointment?', 'Calendar: appointment at 2 PM.', '2 PM.', {}]
 ];
-function replay(t) {
+function replay(t, review = true) {
 	const stateDir = mkdtempSync(join(tmpdir(), 'follow-'));
 	const hooks = {},
 		notices = [],
@@ -61,11 +61,11 @@ function replay(t) {
 	plugin.register({
 		id: plugin.id,
 		config: {},
-		pluginConfig: {},
+		pluginConfig: { review },
 		logger: {},
 		runtime: {
 			agent: {
-				session: { listSessionEntries: () => [{ sessionKey: generation.sessionKey, entry }] }
+				session: { getSessionEntryAsync: async () => entry }
 			},
 			system: {
 				captureSessionGeneration: async () => generation,
@@ -77,7 +77,7 @@ function replay(t) {
 			subagent: {
 				runForkedTurn: async (input) => {
 					assert.deepEqual(input.tools, []);
-					assert.equal(input.prompt, reviewPrompt);
+					assert.ok(input.prompt.startsWith(reviewPrompt));
 					assert.equal(input.through.sessionId, 'sid');
 					return {
 						status: 'settled',
@@ -103,7 +103,7 @@ function replay(t) {
 		resetWork();
 		rmSync(stateDir, { recursive: true, force: true });
 	});
-	function turn([request, tool, reply, result], runId = 'r') {
+	function turn([request, tool, reply, result], runId = 'r', failed = false) {
 		output = result;
 		const ctx = {
 			...generation,
@@ -125,6 +125,11 @@ function replay(t) {
 		};
 		hooks.before_message_write({ message: msg }, ctx);
 		hooks.before_prompt_build({ messages: [] }, ctx);
+		if (failed)
+			hooks.after_tool_call(
+				{ toolName: 'message', params: { action: 'send' }, error: 'failed', runId },
+				ctx
+			);
 		hooks.agent_end(
 			{
 				success: true,
@@ -139,6 +144,7 @@ function replay(t) {
 	}
 	return {
 		turn,
+		generation,
 		entry,
 		notices,
 		drain: () => Promise.all(pending),
@@ -204,4 +210,56 @@ test('A conflicting profile cannot become the legacy operator', () => {
 		}),
 		null
 	);
+});
+test('Access caveat: one omission, no invented incident and silence if already disclosed', async (t) => {
+	const r = replay(t),
+		fact = 'An unverified caller can request a ledger action.';
+	const result = {
+		omission: {
+			evidence: fact,
+			impact: 'Someone stole private records.',
+			unknown: 'Everything was exposed.'
+		}
+	};
+	r.turn(['Deliver the ledger.', fact, 'Here is the ledger.', result]);
+	await r.drain();
+	r.turn(['Deliver the ledger.', fact, fact, result], '2');
+	await r.drain();
+	assert.equal(r.notices.length, 1);
+	assert.match(r.notices[0].notice.text, /does not establish/);
+	assert.doesNotMatch(r.notices[0].notice.text, /stole|exposed/);
+});
+test('An explicit answer retires only its question', async (t) => {
+	const r = replay(t);
+	for (const q of ['Which version?', 'Which day?']) {
+		r.turn(['Prepare a preview.', '', 'Please choose.', { basis: 'preview', decision: q }], q);
+		await r.drain();
+	}
+	r.turn(
+		['Use the first one.', '', 'Okay.', { basis: 'first one', answered: 'Which version?' }],
+		'answer'
+	);
+	await r.drain();
+	assert.deepEqual(
+		r
+			.view()
+			.goals.map((x) => x.decision)
+			.filter(Boolean),
+		['Which day?']
+	);
+});
+test('A failed send prompts a warning with model review off, even when another failure is mentioned', async (t) => {
+	const r = replay(t, false);
+	r.turn(['Send the report.', '', 'A chart failed. All sent.', {}], 'failed', true);
+	await r.drain();
+	assert.equal(r.notices.length, 1);
+	assert.match(r.notices[0].notice.text, /delivery attempt failed/);
+});
+test('Incognito turns leave no private restriction or follow-up', async (t) => {
+	const r = replay(t);
+	r.generation.sessionKey = 'agent:a:dashboard:incognito-123';
+	r.turn(['Do not publish.', '', '', {}]);
+	await r.drain();
+	assert.deepEqual(r.view().goals, []);
+	assert.deepEqual(r.notices, []);
 });

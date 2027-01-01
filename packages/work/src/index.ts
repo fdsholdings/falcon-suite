@@ -1,3 +1,4 @@
+import { isIncognitoSessionKey } from 'openclaw/plugin-sdk/routing';
 import { getToolPluginMetadata } from 'openclaw/plugin-sdk/tool-plugin';
 import {
 	defineFeaturePlugin,
@@ -117,7 +118,14 @@ const feature = defineFeaturePlugin({
 			const input = privateInput(event.message);
 			const agent = ctx.agentId ?? event.agentId;
 			const session = ctx.sessionKey ?? event.sessionKey;
-			if (!input || input.text.length > 12000 || !agent || !session) return;
+			if (
+				!input ||
+				input.text.length > 12000 ||
+				!agent ||
+				!session ||
+				isIncognitoSessionKey(session)
+			)
+				return;
 			inputs.set(scopeKey(agent, session, input.id), input);
 			if (inputs.size > 500) inputs.delete(inputs.keys().next().value!);
 		});
@@ -149,7 +157,14 @@ const feature = defineFeaturePlugin({
 			event: { currentUserMessage?: string; currentUserMessageId?: string; messages?: unknown[] },
 			ctx: Hook
 		) => {
-			if (!ctx.runId || !ctx.sessionKey || !ctx.agentId || ctx.trigger !== 'user') return;
+			if (
+				!ctx.runId ||
+				!ctx.sessionKey ||
+				isIncognitoSessionKey(ctx.sessionKey) ||
+				!ctx.agentId ||
+				ctx.trigger !== 'user'
+			)
+				return;
 			const state = runState(ctx.runId, ctx);
 			if (!state || state.done) return;
 			state.sessionId ??= ctx.sessionId;
@@ -267,7 +282,8 @@ const feature = defineFeaturePlugin({
 			const through = (ctx as any).completedTurn;
 			const work = maybe();
 			if (!work) return;
-			const slice = lastRequest >= 0 ? messages.slice(lastRequest + 1) : [];
+			const last = messages[lastRequest] as { idempotencyKey?: string } | undefined;
+			const slice = last?.idempotencyKey === source.message ? messages.slice(lastRequest + 1) : [];
 			const evidence = slice
 				.filter((m) => m.role === 'toolResult' || m.role === 'tool')
 				.map((m) => textOf(m.content));

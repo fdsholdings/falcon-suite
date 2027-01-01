@@ -144,8 +144,15 @@ if (identity.legacy) {
 	const expected = {
 		link: ['_accounts', '_status'],
 		vault: [''],
-		work: ['', '_ask', '_finding', '_job', '_plan', '_read', '_task']
+		work: []
 	}[pkgName];
+	if (
+		pkgName === 'work' &&
+		(tools.size !== 1 ||
+			!tools.has('fredbot_work_read') ||
+			!built.contracts.conversationAccess?.includes('read'))
+	)
+		throw Error('Work requires private conversation reading and only the read tool.');
 	for (const suffix of expected)
 		if (!tools.has(prefix + suffix) || !tools.has(identity.id.replace('-', '_') + suffix))
 			throw new Error('Missing compatibility tool pair for ' + identity.id);

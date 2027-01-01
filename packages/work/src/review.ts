@@ -12,6 +12,7 @@ export type Review = {
 	decision?: string;
 	ideas: string[];
 	correction?: string;
+	answered?: string;
 };
 const line = (v: unknown) =>
 	typeof v === 'string' &&
@@ -27,6 +28,7 @@ export function interpret(raw: string, request: string, reply: string, evidence:
 	const basis = line(data.basis);
 	if (basis && request.includes(basis)) {
 		r.basis = basis;
+		r.answered = line(data.answered);
 		r.goal = line(data.goal);
 		r.update = line(data.update);
 		r.decision = line(data.decision);
@@ -46,8 +48,17 @@ export function interpret(raw: string, request: string, reply: string, evidence:
 		!reply.toLowerCase().includes(fact.toLowerCase()) &&
 		impact &&
 		unknown
-	)
-		r.correction = 'I left this out of my reply: “' + fact + '” ' + impact + ' ' + unknown;
+	) {
+		const consequence =
+			/\bsnapshot\b/i.test(fact) && /refresh/i.test(fact)
+				? 'Readers may see outdated figures. I can’t verify how current their copy is.'
+				: /\b(?:unauthenticated|no verified viewer|without a verified viewer|unverified caller)\b/i.test(
+							fact
+					  )
+					? 'Access may be broader than intended. This does not establish that anyone used it.'
+					: 'This may change what you can rely on. I haven’t verified its impact.';
+		r.correction = 'I left this out of my reply: “' + fact + '” ' + consequence;
+	}
 	return r;
 }
 

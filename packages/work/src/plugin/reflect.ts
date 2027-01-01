@@ -28,20 +28,24 @@ export async function review({
 	const agentId = source.agent.slice(6),
 		sessionKey = source.session;
 	const sys = runtime?.system;
-	const current = () =>
-		!signal.aborted &&
-		runtime?.agent?.session
-			?.listSessionEntries?.({ agentId, sessionKeys: [sessionKey], readOnly: true })
-			?.some(
-				({ sessionKey: key, entry }: any) =>
-					key === sessionKey &&
-					entry.sessionId === source.sessionId &&
-					entry.chatType === 'direct' &&
-					!entry.incognito
-			);
+	const current = async () => {
+		if (signal.aborted) return false;
+		const entry = await runtime?.agent?.session?.getSessionEntryAsync?.({
+			agentId,
+			sessionKey,
+			readConsistency: 'latest'
+		});
+		return (
+			!signal.aborted &&
+			!!entry &&
+			entry.sessionId === source.sessionId &&
+			entry.chatType === 'direct' &&
+			!entry.incognito
+		);
+	};
 	const empty: Review = { ideas: [] };
-	if (!enabled) return;
-	if (!current() || !sys?.captureSessionGeneration || !sys?.postSessionNotice) {
+	if (!enabled && !work.failed(source)) return;
+	if (!(await current()) || !sys?.captureSessionGeneration || !sys?.postSessionNotice) {
 		work.problem(source, 'Review unavailable');
 		changed();
 		return;
@@ -52,39 +56,41 @@ export async function review({
 		generation.sessionKey !== sessionKey ||
 		generation.agentId !== agentId ||
 		generation.sessionId !== source.sessionId ||
-		!current()
+		!(await current())
 	)
 		return;
 	let result = empty;
-	try {
-		if (!through?.entryId || through.sessionId !== source.sessionId) throw Error('Missing anchor');
-		const review = await runtime.subagent.runForkedTurn({
-			sessionKey,
-			through,
-			prompt: reviewPrompt,
-			tools: [],
-			signal,
-			timeoutMs: 45000,
-			onSettled: async (outcome: any) => {
-				if (
-					!outcome.ok ||
-					outcome.source?.sessionId !== generation.sessionId ||
-					outcome.source.lifecycleRevision !== generation.lifecycleRevision
-				)
-					return null;
-				return outcome.text;
-			}
-		});
-		if (!current()) return;
-		if (review.status !== 'settled' || !review.value) throw Error('No review');
-		result = interpret(review.value, request, reply, evidence);
-	} catch {
-		if (!current()) return;
-		work.problem(source, 'Incomplete review');
-	}
+	if (enabled)
+		try {
+			if (!through?.entryId || through.sessionId !== source.sessionId)
+				throw Error('Missing anchor');
+			const review = await runtime.subagent.runForkedTurn({
+				sessionKey,
+				through,
+				prompt: reviewPrompt + work.questions(source),
+				tools: [],
+				signal,
+				timeoutMs: 45000,
+				onSettled: async (outcome: any) => {
+					if (
+						!outcome.ok ||
+						outcome.source?.sessionId !== generation.sessionId ||
+						outcome.source.lifecycleRevision !== generation.lifecycleRevision
+					)
+						return null;
+					return outcome.text;
+				}
+			});
+			if (!(await current())) return;
+			if (review.status !== 'settled' || !review.value) throw Error('No review');
+			result = interpret(review.value, request, reply, evidence);
+		} catch {
+			if (!(await current())) return;
+			work.problem(source, 'Incomplete review');
+		}
 	const notice = work.apply(source, result, reply);
 	changed();
-	if (!notice || !current()) return;
+	if (!notice || !work.pending(source, notice.text) || signal.aborted) return;
 	// A transcript notice stays with the originating conversation. Never follow a mutable last channel.
 	let posted = false;
 	try {
