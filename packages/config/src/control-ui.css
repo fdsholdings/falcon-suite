@@ -93,3 +93,150 @@
 	font-size: var(--control-ui-text-sm);
 	cursor: pointer;
 }
+
+.fc-page button,
+.fc-field textarea {
+	font: inherit;
+	color: var(--text);
+	background: var(--card);
+	border: 1px solid var(--border);
+	border-radius: 8px;
+	padding: 8px 14px;
+}
+.fc-page button:not(:disabled),
+.fc-page summary {
+	cursor: pointer;
+}
+.fc-page button:disabled {
+	opacity: 0.55;
+}
+.fc-page button:enabled:hover,
+.fc-roles label:has(:checked) {
+	border-color: var(--accent);
+}
+.fc-page .fc-primary {
+	background: var(--accent);
+	border-color: var(--accent);
+	color: var(--accent-foreground, white);
+}
+.fc-edit,
+.fc-editor {
+	margin-bottom: var(--space-4);
+}
+.fc-scope,
+.fc-caption,
+.fc-files,
+.fc-roles,
+.fc-effect {
+	font-size: var(--control-ui-text-sm);
+}
+.fc-scope,
+.fc-caption,
+.fc-roles span span {
+	color: var(--muted);
+}
+.fc-scope,
+.fc-actions,
+.fc-effect details {
+	margin-top: var(--space-3);
+}
+.fc-editor,
+.fc-preview,
+.fc-effect {
+	border: 1px solid var(--border);
+	border-radius: 12px;
+	padding: clamp(12px, 3vw, 22px);
+	overflow-wrap: anywhere;
+}
+.fc-editor h2,
+.fc-editor h3,
+.fc-effect p {
+	margin: 0;
+}
+.fc-editor h2 {
+	font-size: var(--control-ui-text-lg);
+	margin-bottom: var(--space-3);
+}
+.fc-editor h3 {
+	font-size: inherit;
+}
+.fc-effect,
+.fc-preview {
+	background: var(--bg-accent, var(--bg));
+}
+.fc-effect span,
+.fc-roles span span {
+	display: block;
+	margin: 4px 0;
+}
+.fc-form {
+	min-width: 0;
+	padding: 0;
+	margin: 18px 0;
+	border: 0;
+}
+.fc-roles {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(175px, 100%), 1fr));
+	gap: 8px;
+	margin: 8px 0 16px;
+}
+.fc-roles label {
+	display: flex;
+	align-items: flex-start;
+	gap: 6px;
+	border: 1px solid var(--border);
+	border-radius: 10px;
+	padding: 10px;
+	cursor: pointer;
+}
+.fc-roles input {
+	accent-color: var(--accent);
+	flex-shrink: 0;
+}
+.fc-field {
+	display: block;
+	margin-top: 14px;
+}
+.fc-field textarea {
+	display: block;
+	box-sizing: border-box;
+	width: 100%;
+	margin-top: 6px;
+	resize: vertical;
+}
+.fc-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.fc-preview pre {
+	font: inherit;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.fc-files {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+.fc-files li {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 0;
+	border-top: 1px solid var(--border);
+}
+.fc-overflow {
+	color: var(--warn, var(--danger));
+	font-weight: 600;
+}
+@media (max-width: 540px) {
+	.fc-page {
+		padding: 12px;
+	}
+	.fc-memory {
+		padding-left: 0;
+	}
+}

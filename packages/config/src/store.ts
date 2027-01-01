@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { emptyBehavior, isBehavior, type Behavior, type BehaviorState } from './behavior.js';
 
 export type MemorySettings = {
 	private: boolean;
@@ -20,6 +21,7 @@ export const DEFAULT_MEMORY_SETTINGS: MemorySettings = {
 
 type StoredAgent = AgentSettings & {
 	contextInjectionPrior?: string | null;
+	behavior?: BehaviorState;
 };
 
 type SettingsFile = {
@@ -55,6 +57,8 @@ function contextInjectionFrom(value: unknown): string | null | undefined {
 export class SwitchStore {
 	readonly file: string;
 	private agents = new Map<string, StoredAgent>();
+	private writable = true;
+	private extra: Record<string, unknown> = {};
 
 	constructor(private readonly dir: string) {
 		this.file = path.join(dir, 'switches.json');
@@ -66,31 +70,77 @@ export class SwitchStore {
 			const raw = fs.readFileSync(this.file, 'utf8');
 			const parsed = JSON.parse(raw) as SettingsFile;
 			const next = new Map<string, StoredAgent>();
-			if (parsed?.version === 2 && parsed.agents && typeof parsed.agents === 'object') {
-				for (const [id, rawAgent] of Object.entries(parsed.agents)) {
-					if (typeof id !== 'string' || id.length === 0) continue;
-					const agent =
-						rawAgent && typeof rawAgent === 'object' ? (rawAgent as Record<string, unknown>) : {};
+			if (
+				parsed?.version === 2 &&
+				parsed.agents &&
+				typeof parsed.agents === 'object' &&
+				!Array.isArray(parsed.agents) &&
+				!parsed.switches
+			) {
+				const { agents, version, ...extra } = parsed;
+				this.extra = extra;
+				for (const [id, rawAgent] of Object.entries(agents)) {
+					if (!id || !rawAgent || typeof rawAgent !== 'object' || Array.isArray(rawAgent))
+						throw new Error('Invalid agent settings.');
+					const agent = rawAgent as Record<string, unknown>;
+					if (agent.enabled !== undefined && typeof agent.enabled !== 'boolean')
+						throw new Error('Invalid switch.');
+					if (
+						agent.memory !== undefined &&
+						(!agent.memory ||
+							typeof agent.memory !== 'object' ||
+							Array.isArray(agent.memory) ||
+							Object.entries(agent.memory).some(
+								([key, value]) =>
+									Object.hasOwn(DEFAULT_MEMORY_SETTINGS, key) && typeof value !== 'boolean'
+							))
+					)
+						throw new Error('Invalid memory settings.');
+					const behavior = agent.behavior as BehaviorState | undefined;
+					if (
+						behavior !== undefined &&
+						(!behavior ||
+							Object.keys(behavior).some(
+								(key) => !['revision', 'current', 'previous'].includes(key)
+							) ||
+							!Number.isSafeInteger(behavior.revision) ||
+							behavior.revision < 1 ||
+							!isBehavior(behavior.current) ||
+							(behavior.previous !== undefined && !isBehavior(behavior.previous)))
+					) {
+						throw new Error('Unrecognized behavior settings.');
+					}
 					const prior = contextInjectionFrom(agent.contextInjectionPrior);
+					if (prior !== agent.contextInjectionPrior)
+						throw new Error('Invalid context injection settings.');
 					next.set(id, {
+						...agent,
 						enabled: agent.enabled === true,
-						memory: memoryFrom(agent.memory),
-						...(prior !== undefined ? { contextInjectionPrior: prior } : {})
+						memory: memoryFrom(agent.memory)
 					});
 				}
 				this.agents = next;
 				return;
 			}
 			const entries = parsed?.switches;
-			if (entries && typeof entries === 'object') {
-				for (const [id, value] of Object.entries(entries)) {
-					if (typeof id === 'string' && id.length > 0 && value === true)
-						next.set(id, { enabled: true, memory: { ...DEFAULT_MEMORY_SETTINGS } });
-				}
+			if (
+				(parsed?.version !== 1 && parsed?.version !== undefined) ||
+				parsed?.agents ||
+				!entries ||
+				typeof entries !== 'object' ||
+				Array.isArray(entries)
+			)
+				throw new Error('Unsupported settings.');
+			const { switches, version, ...extra } = parsed;
+			this.extra = extra;
+			for (const [id, value] of Object.entries(entries)) {
+				if (!id || typeof value !== 'boolean') throw new Error('Invalid legacy settings.');
+				if (value) next.set(id, { enabled: true, memory: { ...DEFAULT_MEMORY_SETTINGS } });
 			}
 			this.agents = next;
-		} catch {
-			// Missing or unreadable file means every agent stays off.
+		} catch (error) {
+			// Stay off but never overwrite an unreadable or incompatible version.
+			this.writable = (error as NodeJS.ErrnoException).code === 'ENOENT';
 			this.agents = new Map();
 		}
 	}
@@ -126,37 +176,47 @@ export class SwitchStore {
 		return out;
 	}
 
-	set(agentId: string, enabled: boolean): void {
+	getBehavior(agentId: string): BehaviorState {
+		return structuredClone(
+			this.agents.get(agentId)?.behavior ?? { revision: 0, current: emptyBehavior }
+		);
+	}
+
+	saveBehavior(agentId: string, revision: number, current: Behavior): BehaviorState {
+		const prior = this.getBehavior(agentId);
+		if (revision !== prior.revision)
+			throw new Error('Settings changed. Reopen the editor and preview again.');
+		if (!isBehavior(current)) throw new Error('Invalid agent behavior.');
+		const behavior = { revision: revision + 1, current: { ...current }, previous: prior.current };
+		this.update(agentId, { behavior });
+		return this.getBehavior(agentId);
+	}
+
+	private update(agentId: string, patch: Partial<StoredAgent>): void {
 		const next = new Map(this.agents);
-		const prior = next.get(agentId);
-		next.set(agentId, {
-			enabled,
-			memory: { ...(prior?.memory ?? DEFAULT_MEMORY_SETTINGS) },
-			...(prior?.contextInjectionPrior !== undefined
-				? { contextInjectionPrior: prior.contextInjectionPrior }
-				: {})
-		});
+		next.set(agentId, { ...(next.get(agentId) ?? this.getSettings(agentId)), ...patch });
 		this.save(next);
 		this.agents = next;
 	}
 
+	set(agentId: string, enabled: boolean): void {
+		this.update(agentId, { enabled });
+	}
+
 	setMemory(agentId: string, patch: Partial<MemorySettings>): AgentSettings {
-		const next = new Map(this.agents);
-		const prior = next.get(agentId);
-		const memory = { ...(prior?.memory ?? DEFAULT_MEMORY_SETTINGS) };
+		const { enabled, memory } = this.getSettings(agentId);
 		if (typeof patch.private === 'boolean') memory.private = patch.private;
 		if (typeof patch.shared === 'boolean') memory.shared = patch.shared;
 		if (typeof patch.background === 'boolean') memory.background = patch.background;
-		const settings: AgentSettings = { enabled: prior?.enabled === true, memory };
-		next.set(agentId, {
-			...settings,
-			...(prior?.contextInjectionPrior !== undefined
-				? { contextInjectionPrior: prior.contextInjectionPrior }
-				: {})
-		});
-		this.save(next);
-		this.agents = next;
-		return settings;
+		this.update(agentId, { memory });
+		return { enabled, memory };
+	}
+
+	assertWritable(): void {
+		if (!this.writable)
+			throw new Error(
+				'Settings could not be read safely. Restore a compatible switches.json before saving.'
+			);
 	}
 
 	getContextInjectionPrior(agentId: string): string | null | undefined {
@@ -178,8 +238,10 @@ export class SwitchStore {
 	}
 
 	private save(agents: Map<string, StoredAgent>): void {
+		this.assertWritable();
 		fs.mkdirSync(this.dir, { recursive: true });
 		const json: SettingsFile = {
+			...this.extra,
 			version: 2,
 			agents: Object.fromEntries([...agents.entries()].sort(([a], [b]) => a.localeCompare(b)))
 		};

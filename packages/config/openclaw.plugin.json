@@ -1,7 +1,7 @@
 {
   "id": "fredbot-config",
   "name": "Fredbot Config",
-  "description": "Choose which Gateway agents use the Fredbot v1 system prompt.",
+  "description": "Preview and manage agent behavior and workspace context for embedded OpenClaw turns.",
   "version": "0.1.0-dev.0",
   "activation": {
     "onStartup": true
@@ -19,9 +19,9 @@
     }
   },
   "controlUi": {
-    "entry": "dist/control-ui/7642c70b05210470878236985eba3cc86c02f674a6c75fae1db288e7203c555f/index.js",
+    "entry": "dist/control-ui/f37730350f1571fc1e770fe11e94460331bab0dfbe8e82fed39bfe0e162128e0/index.js",
     "styles": [
-      "dist/control-ui/7642c70b05210470878236985eba3cc86c02f674a6c75fae1db288e7203c555f/index.css"
+      "dist/control-ui/f37730350f1571fc1e770fe11e94460331bab0dfbe8e82fed39bfe0e162128e0/index.css"
     ]
   },
   "contracts": {
