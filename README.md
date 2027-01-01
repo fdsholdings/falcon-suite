@@ -1,9 +1,10 @@
 # Fredbot Suite
 
-Three separately installable OpenClaw plugins. Choose the ones you need. Each has its own listing, version and settings.
+Four separately installable OpenClaw plugins. Choose the ones you need. Each has its own listing, version and settings.
 
 **Falcon Work has retired.** Review dependent jobs before changing an installation. Its files remain in place.
 
+- [Fredbot Work](packages/work/README.md) — optional private follow-ups about goals, missed caveats and suggestions. New installation, off by default.
 - [Fredbot Config](packages/config/README.md) — preview and save behavior, check whether it reached a supported turn and see what the memory provider can verify.
 - [Fredbot Tools](packages/link/README.md) — connect existing services, choose access and see which account belongs to whom. The source directory is still `packages/link`.
 - [Fredbot Vault](packages/vault/README.md) — keep credentials in a KeePassXC database and use SecretRefs in OpenClaw configuration. Retrieving a value is not permission to use it.
@@ -15,6 +16,7 @@ Three separately installable OpenClaw plugins. Choose the ones you need. Each ha
 New listing names for use **after release**:
 
 ```sh
+openclaw plugins install clawhub:@fdsouvenir/fredbot-work
 openclaw plugins install clawhub:@fdsouvenir/fredbot-config
 openclaw plugins install clawhub:@fdsouvenir/fredbot-tools
 openclaw plugins install clawhub:@fdsouvenir/fredbot-vault
