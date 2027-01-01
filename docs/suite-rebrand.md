@@ -29,7 +29,7 @@ For Tools and Vault, manifests declare the legacy plugin IDs and tool contracts 
 
 ### Tool access during migration
 
-Only exact plugin IDs grant a plugin group. Existing tool name patterns such as `falcon_link_*` receive equivalent explicit names for Tools. A plugin wildcard such as `falcon-*` grants no additional access.
+Allow rules that match a new tool without the former name (for example, `fredbot_*`) stop the helper. Narrow them to the original intended access before retrying. Denials cover both names. Only exact plugin IDs grant a plugin group. Existing tool name patterns such as `falcon_link_*` receive equivalent explicit names for Tools. A plugin wildcard such as `falcon-*` grants no additional access.
 
 For `tools.gatewayPolicy`, list each permitted tool in `allow`. For tools with an `action` selector, also specify the allowed actions in `actions` (for example, `"fredbot_vault": ["list", "get"]`). The migration normalizes Suite tool keys such as `FALCON_VAULT` and copies the same limits to both names. If equivalent keys disagree, reconcile them before retrying.
 

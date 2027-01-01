@@ -25,7 +25,7 @@ function renamed(list) {
 
 // OpenClaw expands plugin groups by exact ID only. Globs match individual tool names,
 // so only mirror those matches between old and new names during the compatibility window.
-function policyNames(list) {
+function policyNames(list, deny) {
 	check(Array.isArray(list) && list.every((x) => typeof x === 'string'), 'Invalid tool policy.');
 	const result = new Set(list.map((rule) => ids.get(rule.trim().toLowerCase()) ?? rule));
 	const patterns = list.map(
@@ -44,7 +44,10 @@ function policyNames(list) {
 	const covers = (key) => patterns.some((re) => re.test(key));
 	for (const [legacy, current] of names) {
 		if (covers(legacy) && !covers(current)) result.add(current);
-		if (covers(current) && !covers(legacy)) result.add(legacy);
+		if (covers(current) && !covers(legacy)) {
+			check(deny, 'Review new-name tool grant before upgrading: ' + current);
+			result.add(legacy);
+		}
 	}
 
 	return [...result];
@@ -76,7 +79,7 @@ function migrateActions(actions) {
 function migratePolicy(policy) {
 	if (!record(policy)) return;
 	for (const key of ['allow', 'alsoAllow', 'deny'])
-		if (Object.hasOwn(policy, key)) policy[key] = policyNames(policy[key]);
+		if (Object.hasOwn(policy, key)) policy[key] = policyNames(policy[key], key === 'deny');
 	for (const by of ['byProvider', 'toolsBySender'])
 		for (const p of Object.values(policy[by] ?? {})) migratePolicy(p);
 	const gate = policy.gatewayPolicy;
